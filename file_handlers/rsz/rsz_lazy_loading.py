@@ -199,6 +199,7 @@ class RszLazyNodeBuilder:
             end = min(start + CHUNK_SIZE, total)
             group_label = f"{start}-{end - 1}"
             group_node = DataTreeBuilder.create_data_node(group_label, "", "array_group", None)
+            group_node["element_range"] = (start, end)
 
             # Capture start/end for the builder using default arguments
             self._defer_node(

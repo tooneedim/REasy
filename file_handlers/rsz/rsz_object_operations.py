@@ -147,6 +147,85 @@ class RszObjectOperations:
     def _calculate_gameobject_insertion_index(self):
         return len(self.scn.instance_infos)
 
+    def move_gameobjects(self, moving, parent_id, order):
+        """Reorder complete subtrees in the info table, preserving object and instance IDs."""
+        scn = self.scn
+        by_id = {go.id: go for go in scn.gameobjects}
+        children = {}
+        for go in scn.gameobjects:
+            children.setdefault(go.parent_id, []).append(go.id)
+        current = children.get(parent_id, [])
+        moving = set(moving)
+        if (not moving or not moving <= by_id.keys() or current == order or len(by_id) != len(scn.gameobjects)
+                or len(order) != len(set(order)) or set(order) != set(current) | moving
+                or [i for i in current if i not in moving] != [i for i in order if i not in moving]):
+            return False
+        if parent_id != -1 and parent_id not in by_id and not any(f.id == parent_id for f in scn.folder_infos):
+            return False
+        table = scn.object_table
+        if (parent_id >= len(table) or any(not 0 <= key < len(table) for key in order)
+                or any(by_id[key].parent_id >= len(table) for key in moving)):
+            return False
+
+        # A moved root may have a higher ID than its new children. Keep parents first.
+        blocks = {}
+        visited = set()
+        for root in moving:
+            stack = [root]
+            block = blocks[root] = []
+            while stack:
+                key = stack.pop()
+                if key in visited or key == parent_id:
+                    return False
+                visited.add(key)
+                block.append(by_id[key])
+                stack.extend(reversed(children.get(key, ())))
+
+        # Insert each run before the next stationary sibling. Other branches keep their order.
+        inserts = {}
+        pending = []
+        for key in order:
+            if key in moving:
+                pending.extend(blocks[key])
+            elif pending:
+                inserts[key] = pending
+                pending = []
+        result = []
+        for go in scn.gameobjects:
+            if go.id not in visited:
+                result.extend(inserts.get(go.id, ()))
+                result.append(go)
+        if pending:
+            # Keep trailing children near their family even when other roots follow it.
+            family = {parent_id}
+            stack = [parent_id]
+            while stack:
+                for key in children.get(stack.pop(), ()):
+                    if key not in family and key not in moving:
+                        family.add(key)
+                        stack.append(key)
+            end = next((i + 1 for i in reversed(range(len(result))) if result[i].id in family), len(result))
+            result[end:end] = pending
+        scn.gameobjects[:] = result
+
+        hierarchy = scn.instance_hierarchy
+        parent_instance = table[parent_id] if parent_id >= 0 else None
+        for key in moving:
+            go = by_id[key]
+            instance = table[key]
+            if go.parent_id >= 0:
+                old_children = hierarchy.get(table[go.parent_id], {}).get("children", [])
+                if instance in old_children:
+                    old_children.remove(instance)
+            go.parent_id = parent_id
+            hierarchy.setdefault(instance, {"children": []})["parent"] = parent_instance
+        if parent_instance is not None:
+            refs = hierarchy.setdefault(parent_instance, {"parent": None}).setdefault("children", [])
+            siblings = {table[key] for key in order}
+            refs[:] = [ref for ref in refs if ref not in siblings] + [table[key] for key in order]
+        self.viewer.mark_modified()
+        return True
+
     def delete_gameobject(self, gameobject_id):
         if gameobject_id < 0 or gameobject_id >= len(self.scn.object_table):
             QMessageBox.warning(self.viewer, "Error", f"Invalid GameObject ID: {gameobject_id}")

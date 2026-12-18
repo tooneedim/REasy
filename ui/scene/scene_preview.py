@@ -1048,8 +1048,9 @@ class ScenePreviewWidget(OrbitCameraMixin, QWidget):
         if mode == self._gizmo_mode:
             return
         self._gizmo_mode = mode if mode in self.GIZMO_MODES else "position"
-        self._save_view_setting("scene_gizmo_mode", self._gizmo_mode)
-        self.gizmo_mode_buttons.button(self.GIZMO_MODES.index(self._gizmo_mode)).setChecked(True)
+        if self._controls != "rcol":
+            self._save_view_setting("scene_gizmo_mode", self._gizmo_mode)
+            self.gizmo_mode_buttons.button(self.GIZMO_MODES.index(self._gizmo_mode)).setChecked(True)
         self.gizmo_mode_changed.emit(self._gizmo_mode)
         self.update()
 
@@ -1924,7 +1925,8 @@ class ScenePreviewWidget(OrbitCameraMixin, QWidget):
     def _device_overlays(self, geometries: tuple[SceneGeometry, ...], meshes: list[SceneDrawMesh],
                          background: tuple[int, int, int], view: SceneView) -> LitOverlays:
         numbers = self._device_numbered(meshes)
-        selected = frozenset(numbers[key] for key in self._selection_keys if key in numbers)
+        outlined = self._highlighted_keys if self._controls == "rcol" else self._selection_keys
+        selected = frozenset(numbers[key] for key in outlined if key in numbers)
         pulse = round(255 * (0.22 + 0.10 * np.sin(time.perf_counter() * 3.5))) if selected else 56
         mode = self.wireframe_mode
         hovered = numbers.get(self._hover_key) if self._hover_key else None

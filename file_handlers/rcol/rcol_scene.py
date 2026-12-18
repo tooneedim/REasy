@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ui.scene.scene_model import SceneDrawMesh
+lazy from .rcol_structures import calc_hash
 lazy from .shape_types import AABB, Area, Capsule, Cylinder, OBB, Sphere, Triangle
 
 
@@ -51,13 +52,13 @@ def _sphere(center: np.ndarray, radius: float, lat_steps: int = 10, lon_steps: i
     return np.asarray(vertices, dtype=np.float32), np.asarray(indices, dtype=np.uint32)
 
 
-def _capsule(start: np.ndarray, end: np.ndarray, radius: float, steps: int = 12):
+def _capsule(start: np.ndarray, end: np.ndarray, radius: float, steps: int = 12, *, flat=False):
     axis = end - start
     length = np.linalg.norm(axis)
-    if length < 1e-6:
+    if length < 1e-6 and not flat:
         return _sphere(start, radius)
 
-    axis_n = axis / length
+    axis_n = axis / length if length >= 1e-6 else np.array([0., 1., 0.])
     tangent = np.array([0.0, 1.0, 0.0], dtype=np.float32)
     if abs(np.dot(axis_n, tangent)) > 0.95:
         tangent = np.array([1.0, 0.0, 0.0], dtype=np.float32)
@@ -75,6 +76,13 @@ def _capsule(start: np.ndarray, end: np.ndarray, radius: float, steps: int = 12)
     for i in range(steps):
         n = (i + 1) % steps
         indices.extend([i, i + steps, n, i + steps, n + steps, n])
+
+    if flat:
+        vertices.extend((start, end))
+        for i in range(steps):
+            n = (i + 1) % steps
+            indices.extend([2 * steps, i, n, 2 * steps + 1, n + steps, i + steps])
+        return np.asarray(vertices, dtype=np.float32), np.asarray(indices, dtype=np.uint32)
 
     h0_v, h0_i = _sphere(start, radius, 8, steps)
     h1_v, h1_i = _sphere(end, radius, 8, steps)
@@ -105,7 +113,8 @@ def _obb(shape: OBB):
     mat = np.asarray(shape.matrix, dtype=np.float32)
     if mat.shape == (4, 4):
         hom = np.concatenate([local, np.ones((len(local), 1), dtype=np.float32)], axis=1)
-        return (hom @ mat.T)[:, :3].astype(np.float32), idx
+        # RCOL stores the translation in row 3, unlike viewport transforms.
+        return (hom @ mat)[:, :3].astype(np.float32), idx
     return local, idx
 
 
@@ -127,8 +136,6 @@ def _triangle(shape: Triangle):
 def _mesh_for_shape(shape_payload):
     if isinstance(shape_payload, Sphere):
         return _sphere(np.asarray(shape_payload.center, dtype=np.float32), float(shape_payload.radius))
-    if isinstance(shape_payload, (Capsule, Cylinder)):
-        return _capsule(np.asarray(shape_payload.start, dtype=np.float32), np.asarray(shape_payload.end, dtype=np.float32), float(shape_payload.radius))
     if isinstance(shape_payload, AABB):
         return _box(np.asarray(shape_payload.min, dtype=np.float32), np.asarray(shape_payload.max, dtype=np.float32))
     if isinstance(shape_payload, OBB):
@@ -156,30 +163,61 @@ def _transform_vertices(vertices: np.ndarray, transform: np.ndarray | None) -> n
     return (hom @ transform.T)[:, :3].astype(np.float32)
 
 
-def build_scene_meshes(rcol, attachments: list[SceneAttachment] | None = None) -> list[SceneDrawMesh]:
+def joint_map(attachments):
+    joints = {}
+    for attachment in attachments:
+        for name, matrix in (attachment.joint_transforms or {}).items():
+            joints.setdefault(name, matrix)
+            joints.setdefault(calc_hash(name), matrix)
+    return joints
+
+
+def joint_matrices(shape, joints):
+    def lookup(name):
+        return _as_transform_matrix(joints.get(name, joints.get(calc_hash(name))))
+
+    primary = lookup(shape.info.primary_joint_name_str)
+    secondary = lookup(shape.info.secondary_joint_name_str)
+    if primary is None:
+        primary = np.eye(4, dtype=np.float32)
+    return primary, primary if secondary is None else secondary
+
+
+def point(matrix, xyz):
+    return matrix[:3, :3] @ np.asarray(xyz, dtype=np.float32) + matrix[:3, 3]
+
+
+def shape_mesh(shape, joints):
+    primary, secondary = joint_matrices(shape, joints)
+    data = shape.shape
+    if isinstance(data, Capsule):
+        return _capsule(point(primary, data.start), point(secondary, data.end),
+                        float(data.radius), flat=isinstance(data, Cylinder))
+    mesh = _mesh_for_shape(data)
+    if mesh is None:
+        return None
+    vertices, indices = mesh
+    return _transform_vertices(vertices, primary), indices
+
+
+def build_scene_meshes(rcol, attachments: list[SceneAttachment] | None = None, *, only_group=None) -> list[SceneDrawMesh]:
     meshes: list[SceneDrawMesh] = []
     active_attachments = attachments or []
     for attachment in active_attachments:
         if attachment.mesh is not None:
             meshes.append(attachment.mesh)
 
-    joint_transforms: dict[str, np.ndarray] = {}
-    for attachment in active_attachments:
-        for joint_name, matrix in (attachment.joint_transforms or {}).items():
-            joint_transforms.setdefault(joint_name, matrix)
+    joints = joint_map(active_attachments)
 
     for g_idx, group in enumerate(getattr(rcol, "groups", [])):
+        if only_group is not None and g_idx != only_group:
+            continue
         for mirror, shapes in ((False, group.shapes), (True, group.extra_shapes or [])):
             for s_idx, shape in enumerate(shapes):
-                mesh = _mesh_for_shape(shape.shape)
+                mesh = shape_mesh(shape, joints)
                 if mesh is None:
                     continue
                 vertices, indices = mesh
-
-                joint_name = str(getattr(shape.info, "primary_joint_name_str", "") or "")
-                joint_transform = _as_transform_matrix(joint_transforms.get(joint_name)) if joint_name else None
-                if joint_transform is not None:
-                    vertices = _transform_vertices(vertices, joint_transform)
 
                 meshes.append(
                     SceneDrawMesh(

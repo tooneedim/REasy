@@ -224,6 +224,26 @@
         <translation>Связать с префабом</translation>
     </message>
     <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="479"/>
+        <source>Move GameObject Up</source>
+        <translation>Переместить GameObject вверх</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="482"/>
+        <source>Move GameObject Down</source>
+        <translation>Переместить GameObject вниз</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="456"/>
+        <source>Copy Group ({} GameObjects)</source>
+        <translation>Копировать группу ({} GameObject)</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="2880"/>
+        <source>{} GameObjects copied to clipboard</source>
+        <translation>Скопировано GameObject в буфер обмена: {}</translation>
+    </message>
+    <message>
         <location filename="../../file_handlers/pyside/tree_widgets.py" line="470"/>
         <location filename="../../file_handlers/pyside/tree_widgets.py" line="737"/>
         <source>Delete GameObject</source>
@@ -288,6 +308,21 @@
         <location filename="../../file_handlers/pyside/tree_widgets.py" line="559"/>
         <source>Delete Group ({} elements)</source>
         <translation>Удалить группу ({} элементов)</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="597"/>
+        <source>Move Element Up</source>
+        <translation>Переместить элемент вверх</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="600"/>
+        <source>Move Element Down</source>
+        <translation>Переместить элемент вниз</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="206"/>
+        <source>Could not save highlights to {path}: {error}</source>
+        <translation>Не удалось сохранить выделение в {path}: {error}</translation>
     </message>
     <message>
         <location filename="../../file_handlers/pyside/tree_widgets.py" line="566"/>
@@ -8628,6 +8663,14 @@ Save before reloading?</source>
         <location filename="../../file_handlers/gui/editor/navigator.py" line="88"/>
         <source>Placed {0} times: its symbol is shared</source>
         <translation>Размещён несколько раз ({0}): его символ общий</translation>
+    </message>
+</context>
+<context>
+    <name>DragButton</name>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_reorder.py" line="36"/>
+        <source>Drag to reorder (hold Alt to enable temporarily)</source>
+        <translation>Перетаскивание для смены порядка (удерживайте Alt для временного включения)</translation>
     </message>
 </context>
 <context>
@@ -20545,6 +20588,450 @@ Delete удаляет выбранные узлы / связи.</translation>
 <context>
     <name>RcolViewer</name>
     <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="239"/>
+        <source>Actions ▾</source>
+        <translation>Действия ▾</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="242"/>
+        <source>Show 3D / RSZ</source>
+        <translation>Показать 3D / RSZ</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="256"/>
+        <source>Properties</source>
+        <translation>Свойства</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="257"/>
+        <source>Linked UserData</source>
+        <translation>Связанные UserData</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="258"/>
+        <source>IDs and hashes</source>
+        <translation>ID и хеши</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="289"/>
+        <source>Only this group</source>
+        <translation>Только эта группа</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="293"/>
+        <source>Choose a handle, drag its axes, or press Esc to cancel.</source>
+        <translation>Выберите режим и перетащите ось. Esc для отмены.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="295"/>
+        <source>Drag an axis · Esc to cancel</source>
+        <translation>Перетащите ось · Esc для отмены</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1748"/>
+        <source>(empty)</source>
+        <translation>(пусто)</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="693"/>
+        <source>Group [{g}] · {n} highlighted shapes</source>
+        <translation>Группа [{g}] · Выделено форм: {n}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="707"/>
+        <source>Mirror shape · Geometry only</source>
+        <translation>Зеркальная форма · Только геометрия</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1029"/>
+        <source>Info</source>
+        <translation>Сведения</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1609"/>
+        <source>{name} hash</source>
+        <translation>Хеш поля «{name}»</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="2002"/>
+        <source>Count</source>
+        <translation>Количество</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1979"/>
+        <source>Name</source>
+        <translation>Имя</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1844"/>
+        <source>Regular Shapes</source>
+        <translation>Обычные формы</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1846"/>
+        <source>Mirror Shapes</source>
+        <translation>Зеркальные формы</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1869"/>
+        <source>Group</source>
+        <translation>Группа</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1892"/>
+        <source>Primary joint</source>
+        <translation>Основная кость</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1897"/>
+        <source>Secondary joint</source>
+        <translation>Вторая кость</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1903"/>
+        <source>Shape Type</source>
+        <translation>Тип формы</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1907"/>
+        <source>Associated RSZ Object ID</source>
+        <translation>ID связанного объекта RSZ</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1967"/>
+        <source>Geometry</source>
+        <translation>Геометрия</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1919"/>
+        <source>Center</source>
+        <translation>Центр</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1926"/>
+        <source>Radius</source>
+        <translation>Радиус</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1924"/>
+        <source>Start</source>
+        <translation>Начало</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1925"/>
+        <source>End</source>
+        <translation>Конец</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1930"/>
+        <source>Min</source>
+        <translation>Минимум</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1931"/>
+        <source>Max</source>
+        <translation>Максимум</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1935"/>
+        <source>Extent</source>
+        <translation>Полуразмер</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1953"/>
+        <source>Bottom</source>
+        <translation>Основание</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1954"/>
+        <source>Height</source>
+        <translation>Высота</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1980"/>
+        <source>Key</source>
+        <translation>Ключ</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1983"/>
+        <source>Linked Shape Count</source>
+        <translation>Связанные формы</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1986"/>
+        <source>Associated Objects</source>
+        <translation>Связанные объекты</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1998"/>
+        <source>Tag</source>
+        <translation>Тег</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="2008"/>
+        <source>Descriptor</source>
+        <translation>Дескриптор</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="2011"/>
+        <source>Metadata</source>
+        <translation>Метаданные</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="44"/>
+        <source>Search names, bones or IDs</source>
+        <translation>Поиск по имени, кости или ID</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="51"/>
+        <source>Undo</source>
+        <translation>Отменить</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="52"/>
+        <source>Redo</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="113"/>
+        <source>No editable fields for this instance.</source>
+        <translation>У экземпляра нет редактируемых полей.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="119"/>
+        <source>Cannot reopen the edited RCOL.</source>
+        <translation>Не удалось открыть изменённый RCOL.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="164"/>
+        <source>Cannot save the current state.</source>
+        <translation>Не удалось сохранить текущее состояние.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="173"/>
+        <source>The RSZ table changed on reload.</source>
+        <translation>Таблица RSZ изменилась при повторном чтении.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="177"/>
+        <source>Edit cancelled: {}</source>
+        <translation>Изменение отменено: {}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="200"/>
+        <source>Replace this request and its UserData? Its ID is kept. A separate group will be added.</source>
+        <translation>Заменить запрос и его UserData? ID сохранится, будет добавлена отдельная группа.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="202"/>
+        <source>Replace this group for every linked request? Keep UserData by position, fill new slots and discard excess slots.</source>
+        <translation>Заменить группу для всех связанных запросов? UserData сохранятся по порядку, новые позиции заполнятся, лишние удалятся.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="204"/>
+        <source>Replace this shape for every linked request? Keep its GUID and UserData.</source>
+        <translation>Заменить форму во всех связанных запросах? GUID и UserData сохранятся.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="234"/>
+        <source>Move shape up</source>
+        <translation>Сдвинуть форму вверх</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="236"/>
+        <source>Move shape down</source>
+        <translation>Сдвинуть форму вниз</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="238"/>
+        <source>Duplicate with UserData</source>
+        <translation>Дублировать с UserData</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="238"/>
+        <source>Duplicate shape</source>
+        <translation>Дублировать форму</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="241"/>
+        <source>Duplicate group without requests</source>
+        <translation>Дублировать группу без запросов</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="243"/>
+        <source>Duplicate with separate group</source>
+        <translation>Дублировать с отдельной группой</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="244"/>
+        <source>Duplicate using shared group</source>
+        <translation>Дублировать с общей группой</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="245"/>
+        <source>Change linked group…</source>
+        <translation>Изменить связанную группу…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="247"/>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="251"/>
+        <source>Paste new shape with default slots</source>
+        <translation>Вставить новую форму со стандартными данными</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="253"/>
+        <source>Paste as new</source>
+        <translation>Вставить как новый элемент</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="255"/>
+        <source>Paste and replace…</source>
+        <translation>Вставить с заменой…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="279"/>
+        <source>Change group [{old}] → [{new}]? Shapes: {a} → {b}. Keep UserData by position, fill new slots and discard excess slots.</source>
+        <translation>Сменить группу [{old}] → [{new}]? Формы: {a} → {b}. UserData сохранятся по порядку, новые позиции заполнятся, лишние удалятся.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="293"/>
+        <source>Request [{index}] · {name}
+{old} → {new}
+This resets the fields of this instance only.</source>
+        <translation>Запрос [{index}] · {name}
+{old} → {new}
+Сбросятся поля только этого экземпляра.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="311"/>
+        <source>Request ID {id} · Group [{g}] {name} · {count} linked requests</source>
+        <translation>ID запроса {id} · Группа [{g}] {name} · Связано запросов: {count}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="314"/>
+        <source>Group [{g}] {name} · Geometry affects {count} requests</source>
+        <translation>Группа [{g}] {name} · Изменение геометрии затронет запросов: {count}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="321"/>
+        <source>Open group [{g}] {name}</source>
+        <translation>Открыть группу [{g}] {name}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="324"/>
+        <source>Request UserData</source>
+        <translation>UserData запроса</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="330"/>
+        <source>Request set  ·  Open instance in RSZ  ·  Replace type</source>
+        <translation>Запрос  ·  Открыть в RSZ  ·  Заменить тип</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="343"/>
+        <source>Go to linked item</source>
+        <translation>Перейти к связанному элементу</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="350"/>
+        <source>Open in RSZ</source>
+        <translation>Открыть в RSZ</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="354"/>
+        <source>Change type…</source>
+        <translation>Изменить тип…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="375"/>
+        <source>Choose a bone or enter its name</source>
+        <translation>Выберите кость или введите её имя</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="390"/>
+        <source>Advanced properties</source>
+        <translation>Дополнительные свойства</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="406"/>
+        <source>Request ID</source>
+        <translation>ID запроса</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="407"/>
+        <source>Status</source>
+        <translation>Состояние</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="411"/>
+        <source>Layer index</source>
+        <translation>Индекс слоя</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="412"/>
+        <source>Attribute</source>
+        <translation>Атрибут</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="419"/>
+        <source>Mask GUIDs · one per line</source>
+        <translation>GUID масок · По одному в строке</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="437"/>
+        <source>Request ID already exists.</source>
+        <translation>Такой ID запроса уже существует.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="442"/>
+        <source>Invalid value: {}</source>
+        <translation>Недопустимое значение: {}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="449"/>
+        <source>Advanced properties…</source>
+        <translation>Дополнительные свойства…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="29"/>
+        <source>View only</source>
+        <translation>Только просмотр</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="33"/>
+        <source>Move shape</source>
+        <translation>Переместить форму</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="35"/>
+        <source>Move start</source>
+        <translation>Сдвинуть начало</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="35"/>
+        <source>Move end</source>
+        <translation>Сдвинуть конец</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="37"/>
+        <source>Adjust radius</source>
+        <translation>Изменить радиус</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="39"/>
+        <source>Resize box</source>
+        <translation>Изменить размер блока</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="41"/>
+        <source>Rotate box</source>
+        <translation>Повернуть блок</translation>
+    </message>
+    <message>
         <location filename="../../file_handlers/rcol/rcol_viewer.py" line="68"/>
         <source>Mesh Load Failed</source>
         <translation>Не удалось загрузить сетку</translation>
@@ -20696,6 +21183,11 @@ Delete удаляет выбранные узлы / связи.</translation>
     </message>
     <message>
         <location filename="../../file_handlers/rcol/rcol_viewer.py" line="607"/>
+        <source>Some mesh materials are unavailable. Showing untextured geometry.</source>
+        <translation>Некоторые материалы сетки недоступны. Геометрия показана без текстур.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="607"/>
         <source>Load a mesh for Game lighting.</source>
         <translation>Загрузите сетку для «Игрового освещения».</translation>
     </message>
@@ -20789,6 +21281,40 @@ Delete удаляет выбранные узлы / связи.</translation>
         <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1092"/>
         <source>No type registry is loaded. Cannot add shape userdata.</source>
         <translation>Реестр типов не загружен. Нельзя добавить userdata формы.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1098"/>
+        <source>Select Request Set UserData Type</source>
+        <translation>Выберите тип UserData набора запросов</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1145"/>
+        <source>Browse all UserData types…</source>
+        <translation>Поиск по всем типам UserData…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1146"/>
+        <source>Add shape only (no UserData)</source>
+        <translation>Добавить только форму (без UserData)</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1148"/>
+        <source>Select or enter a shape UserData type</source>
+        <translation>Выберите или введите тип UserData формы</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1151"/>
+        <source>This group has no request set. Selecting a type creates one for the entire group.
+Existing shapes will use via.physics.RequestSetColliderUserData.
+Select or enter a UserData type for the new shape.</source>
+        <translation>У группы нет набора запросов. При выборе типа он будет создан для всей группы.
+Для существующих форм будет использован via.physics.RequestSetColliderUserData.
+Выберите или введите тип UserData для новой формы.</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1173"/>
+        <source>Unknown UserData type: {}</source>
+        <translation>Неизвестный тип UserData: {}</translation>
     </message>
     <message>
         <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1101"/>
@@ -34371,6 +34897,29 @@ Texture Coordinates follow the mesh&apos;s UV unwrap, which suits textures paint
         <location filename="../../ui/ai/chat_dock.py" line="661"/>
         <source>Hide details</source>
         <translation>Скрыть сведения</translation>
+    </message>
+</context>
+<context>
+    <name>ShapeUserDataDialog</name>
+    <message>
+        <location filename="../../file_handlers/rcol/shape_userdata_dialog.py" line="43"/>
+        <source>Filter UserData types · Tab to complete</source>
+        <translation>Поиск типов UserData · Tab для дополнения</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/shape_userdata_dialog.py" line="46"/>
+        <source>Back to common types</source>
+        <translation>К частым типам</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/shape_userdata_dialog.py" line="105"/>
+        <source>{count} matching types</source>
+        <translation>Найдено типов: {count}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/shape_userdata_dialog.py" line="106"/>
+        <source>No matching types</source>
+        <translation>Нет подходящих типов</translation>
     </message>
 </context>
 </TS>

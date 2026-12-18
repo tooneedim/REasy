@@ -224,6 +224,26 @@
         <translation>关联预制体</translation>
     </message>
     <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="479"/>
+        <source>Move GameObject Up</source>
+        <translation>上调该 GameObject</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="482"/>
+        <source>Move GameObject Down</source>
+        <translation>下调该 GameObject</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="456"/>
+        <source>Copy Group ({} GameObjects)</source>
+        <translation>成组复制（{} 个 GameObject）</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="2880"/>
+        <source>{} GameObjects copied to clipboard</source>
+        <translation>已复制 {} 个 GameObject 到剪贴板</translation>
+    </message>
+    <message>
         <location filename="../../file_handlers/pyside/tree_widgets.py" line="470"/>
         <location filename="../../file_handlers/pyside/tree_widgets.py" line="737"/>
         <source>Delete GameObject</source>
@@ -288,6 +308,21 @@
         <location filename="../../file_handlers/pyside/tree_widgets.py" line="559"/>
         <source>Delete Group ({} elements)</source>
         <translation>成组删除 {} 个元素</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="597"/>
+        <source>Move Element Up</source>
+        <translation>上调元素</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="600"/>
+        <source>Move Element Down</source>
+        <translation>下调元素</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_widgets.py" line="206"/>
+        <source>Could not save highlights to {path}: {error}</source>
+        <translation>无法将高亮标记保存到 {path}，{error}</translation>
     </message>
     <message>
         <location filename="../../file_handlers/pyside/tree_widgets.py" line="566"/>
@@ -8628,6 +8663,14 @@ Save before reloading?</source>
         <location filename="../../file_handlers/gui/editor/navigator.py" line="88"/>
         <source>Placed {0} times: its symbol is shared</source>
         <translation>放置了 {0} 次：其元件是共享的</translation>
+    </message>
+</context>
+<context>
+    <name>DragButton</name>
+    <message>
+        <location filename="../../file_handlers/pyside/tree_reorder.py" line="36"/>
+        <source>Drag to reorder (hold Alt to enable temporarily)</source>
+        <translation>拖拽排序（按住ALT键快速启用）</translation>
     </message>
 </context>
 <context>
@@ -20545,6 +20588,450 @@ Delete 键删除所选节点 / 连接。</translation>
 <context>
     <name>RcolViewer</name>
     <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="239"/>
+        <source>Actions ▾</source>
+        <translation>操作 ▾</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="242"/>
+        <source>Show 3D / RSZ</source>
+        <translation>显示 3D / RSZ</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="256"/>
+        <source>Properties</source>
+        <translation>属性</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="257"/>
+        <source>Linked UserData</source>
+        <translation>关联 UserData</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="258"/>
+        <source>IDs and hashes</source>
+        <translation>标识与哈希</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="289"/>
+        <source>Only this group</source>
+        <translation>仅显示此组</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="293"/>
+        <source>Choose a handle, drag its axes, or press Esc to cancel.</source>
+        <translation>选择编辑模式后拖动坐标轴，按 Esc 取消。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="295"/>
+        <source>Drag an axis · Esc to cancel</source>
+        <translation>拖动坐标轴 · Esc 取消</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1748"/>
+        <source>(empty)</source>
+        <translation>（空）</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="693"/>
+        <source>Group [{g}] · {n} highlighted shapes</source>
+        <translation>组 [{g}] · 已高亮 {n} 个形状</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="707"/>
+        <source>Mirror shape · Geometry only</source>
+        <translation>镜像形状 · 仅几何数据</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1029"/>
+        <source>Info</source>
+        <translation>信息</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1609"/>
+        <source>{name} hash</source>
+        <translation>{name}哈希</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="2002"/>
+        <source>Count</source>
+        <translation>数量</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1979"/>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1844"/>
+        <source>Regular Shapes</source>
+        <translation>常规形状</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1846"/>
+        <source>Mirror Shapes</source>
+        <translation>镜像形状</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1869"/>
+        <source>Group</source>
+        <translation>组</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1892"/>
+        <source>Primary joint</source>
+        <translation>主骨骼</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1897"/>
+        <source>Secondary joint</source>
+        <translation>副骨骼</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1903"/>
+        <source>Shape Type</source>
+        <translation>形状类型</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1907"/>
+        <source>Associated RSZ Object ID</source>
+        <translation>关联 RSZ 对象 ID</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1967"/>
+        <source>Geometry</source>
+        <translation>几何数据</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1919"/>
+        <source>Center</source>
+        <translation>中心</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1926"/>
+        <source>Radius</source>
+        <translation>半径</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1924"/>
+        <source>Start</source>
+        <translation>起点</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1925"/>
+        <source>End</source>
+        <translation>终点</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1930"/>
+        <source>Min</source>
+        <translation>最小值</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1931"/>
+        <source>Max</source>
+        <translation>最大值</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1935"/>
+        <source>Extent</source>
+        <translation>半尺寸</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1953"/>
+        <source>Bottom</source>
+        <translation>底部</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1954"/>
+        <source>Height</source>
+        <translation>高度</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1980"/>
+        <source>Key</source>
+        <translation>键名</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1983"/>
+        <source>Linked Shape Count</source>
+        <translation>关联形状数量</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1986"/>
+        <source>Associated Objects</source>
+        <translation>关联对象</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1998"/>
+        <source>Tag</source>
+        <translation>标签</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="2008"/>
+        <source>Descriptor</source>
+        <translation>描述符</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="2011"/>
+        <source>Metadata</source>
+        <translation>元数据</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="44"/>
+        <source>Search names, bones or IDs</source>
+        <translation>搜索名称、骨骼或 ID</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="51"/>
+        <source>Undo</source>
+        <translation>撤销</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="52"/>
+        <source>Redo</source>
+        <translation>重做</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="113"/>
+        <source>No editable fields for this instance.</source>
+        <translation>此实例没有可编辑的字段。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="119"/>
+        <source>Cannot reopen the edited RCOL.</source>
+        <translation>无法重新读取编辑后的 RCOL。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="164"/>
+        <source>Cannot save the current state.</source>
+        <translation>无法保存当前状态。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="173"/>
+        <source>The RSZ table changed on reload.</source>
+        <translation>重新读取后 RSZ 表发生变化。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="177"/>
+        <source>Edit cancelled: {}</source>
+        <translation>已取消编辑：{}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="200"/>
+        <source>Replace this request and its UserData? Its ID is kept. A separate group will be added.</source>
+        <translation>替换此请求集及其 UserData？保留原 ID，并新增一个独立组。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="202"/>
+        <source>Replace this group for every linked request? Keep UserData by position, fill new slots and discard excess slots.</source>
+        <translation>替换所有关联请求集使用的这个组？按原顺序保留 UserData，新增位置填入默认值，多余位置将被删除。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="204"/>
+        <source>Replace this shape for every linked request? Keep its GUID and UserData.</source>
+        <translation>替换所有关联请求集使用的这个形状？保留原 GUID 和 UserData。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="234"/>
+        <source>Move shape up</source>
+        <translation>上调形状</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="236"/>
+        <source>Move shape down</source>
+        <translation>下调形状</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="238"/>
+        <source>Duplicate with UserData</source>
+        <translation>连同 UserData 一起复制为新形状</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="238"/>
+        <source>Duplicate shape</source>
+        <translation>复制为新形状</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="241"/>
+        <source>Duplicate group without requests</source>
+        <translation>复制为新组（不含请求集）</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="243"/>
+        <source>Duplicate with separate group</source>
+        <translation>复制请求集并创建独立组</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="244"/>
+        <source>Duplicate using shared group</source>
+        <translation>复制请求集并共享原组</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="245"/>
+        <source>Change linked group…</source>
+        <translation>更改关联组…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="247"/>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="251"/>
+        <source>Paste new shape with default slots</source>
+        <translation>粘贴为新形状（默认 UserData）</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="253"/>
+        <source>Paste as new</source>
+        <translation>粘贴为新项</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="255"/>
+        <source>Paste and replace…</source>
+        <translation>粘贴并替换…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="279"/>
+        <source>Change group [{old}] → [{new}]? Shapes: {a} → {b}. Keep UserData by position, fill new slots and discard excess slots.</source>
+        <translation>将关联组从 [{old}] 改为 [{new}]？形状数量从 {a} 变为 {b}。按原顺序保留 UserData，新增位置填入默认值，多余位置将被删除。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="293"/>
+        <source>Request [{index}] · {name}
+{old} → {new}
+This resets the fields of this instance only.</source>
+        <translation>请求集 [{index}] · {name}
+{old} → {new}
+仅重置此实例的字段。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="311"/>
+        <source>Request ID {id} · Group [{g}] {name} · {count} linked requests</source>
+        <translation>请求 ID {id} · 组 [{g}] {name} · 共 {count} 个请求集使用此组</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="314"/>
+        <source>Group [{g}] {name} · Geometry affects {count} requests</source>
+        <translation>组 [{g}] {name} · 几何修改将影响 {count} 个请求集</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="321"/>
+        <source>Open group [{g}] {name}</source>
+        <translation>打开组 [{g}] {name}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="324"/>
+        <source>Request UserData</source>
+        <translation>请求集 UserData</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="330"/>
+        <source>Request set  ·  Open instance in RSZ  ·  Replace type</source>
+        <translation>请求集  ·  在 RSZ 中打开实例  ·  替换类型</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="343"/>
+        <source>Go to linked item</source>
+        <translation>跳转到关联项</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="350"/>
+        <source>Open in RSZ</source>
+        <translation>在 RSZ 中打开</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="354"/>
+        <source>Change type…</source>
+        <translation>更换类型…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="375"/>
+        <source>Choose a bone or enter its name</source>
+        <translation>选择骨骼或输入名称</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="390"/>
+        <source>Advanced properties</source>
+        <translation>高级属性</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="406"/>
+        <source>Request ID</source>
+        <translation>请求 ID</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="407"/>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="411"/>
+        <source>Layer index</source>
+        <translation>层索引</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="412"/>
+        <source>Attribute</source>
+        <translation>属性值</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="419"/>
+        <source>Mask GUIDs · one per line</source>
+        <translation>遮罩 GUID · 每行一个</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="437"/>
+        <source>Request ID already exists.</source>
+        <translation>此请求 ID 已存在。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="442"/>
+        <source>Invalid value: {}</source>
+        <translation>无效的值：{}</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_inspector.py" line="449"/>
+        <source>Advanced properties…</source>
+        <translation>高级属性…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="29"/>
+        <source>View only</source>
+        <translation>仅预览</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="33"/>
+        <source>Move shape</source>
+        <translation>移动形状</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="35"/>
+        <source>Move start</source>
+        <translation>移动起点</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="35"/>
+        <source>Move end</source>
+        <translation>移动终点</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="37"/>
+        <source>Adjust radius</source>
+        <translation>调整半径</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="39"/>
+        <source>Resize box</source>
+        <translation>调整盒子大小</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewport.py" line="41"/>
+        <source>Rotate box</source>
+        <translation>旋转盒子</translation>
+    </message>
+    <message>
         <location filename="../../file_handlers/rcol/rcol_viewer.py" line="68"/>
         <source>Mesh Load Failed</source>
         <translation>网格加载失败</translation>
@@ -20696,6 +21183,11 @@ Delete 键删除所选节点 / 连接。</translation>
     </message>
     <message>
         <location filename="../../file_handlers/rcol/rcol_viewer.py" line="607"/>
+        <source>Some mesh materials are unavailable. Showing untextured geometry.</source>
+        <translation>部分网格材质不可用，已改用无贴图模型显示。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="607"/>
         <source>Load a mesh for Game lighting.</source>
         <translation>加载网格以使用“游戏光照”。</translation>
     </message>
@@ -20789,6 +21281,40 @@ Delete 键删除所选节点 / 连接。</translation>
         <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1092"/>
         <source>No type registry is loaded. Cannot add shape userdata.</source>
         <translation>未加载类型注册表。无法添加形状用户数据。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1098"/>
+        <source>Select Request Set UserData Type</source>
+        <translation>选择请求集的 UserData 类型</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1145"/>
+        <source>Browse all UserData types…</source>
+        <translation>搜索全部 UserData 类型…</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1146"/>
+        <source>Add shape only (no UserData)</source>
+        <translation>仅添加形状（无 UserData）</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1148"/>
+        <source>Select or enter a shape UserData type</source>
+        <translation>选择或输入形状的 UserData 类型</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1151"/>
+        <source>This group has no request set. Selecting a type creates one for the entire group.
+Existing shapes will use via.physics.RequestSetColliderUserData.
+Select or enter a UserData type for the new shape.</source>
+        <translation>此组未绑定请求集。选择类型后，将为整个组创建一个请求集。
+已有形状将使用 via.physics.RequestSetColliderUserData。
+请选择或输入新形状的 UserData 类型。</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1173"/>
+        <source>Unknown UserData type: {}</source>
+        <translation>无法识别的 UserData 类型：{}</translation>
     </message>
     <message>
         <location filename="../../file_handlers/rcol/rcol_viewer.py" line="1101"/>
@@ -34371,6 +34897,29 @@ Texture Coordinates follow the mesh&apos;s UV unwrap, which suits textures paint
         <location filename="../../ui/ai/chat_dock.py" line="661"/>
         <source>Hide details</source>
         <translation>隐藏详细信息</translation>
+    </message>
+</context>
+<context>
+    <name>ShapeUserDataDialog</name>
+    <message>
+        <location filename="../../file_handlers/rcol/shape_userdata_dialog.py" line="43"/>
+        <source>Filter UserData types · Tab to complete</source>
+        <translation>搜索 UserData 类型，按 Tab 补全</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/shape_userdata_dialog.py" line="46"/>
+        <source>Back to common types</source>
+        <translation>返回常用类型</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/shape_userdata_dialog.py" line="105"/>
+        <source>{count} matching types</source>
+        <translation>匹配到 {count} 个类型</translation>
+    </message>
+    <message>
+        <location filename="../../file_handlers/rcol/shape_userdata_dialog.py" line="106"/>
+        <source>No matching types</source>
+        <translation>没有匹配的类型</translation>
     </message>
 </context>
 </TS>

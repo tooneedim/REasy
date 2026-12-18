@@ -12,6 +12,7 @@ class ComponentSelectorDialog(QDialog):
         self.type_registry = type_registry
         self.selected_component = None
         self.required_parent_name = required_parent_name
+        self._parent_names = required_parent_name if isinstance(required_parent_name, tuple) else (required_parent_name,)
         self.include_parent = include_parent
         
         self.setWindowTitle(self.tr("Add Component"))
@@ -69,11 +70,11 @@ class ComponentSelectorDialog(QDialog):
 
         if not self.required_parent_name:
             return bool(type_info["fields"])
-        if type_name == self.required_parent_name:
+        if type_name in self._parent_names:
             return self.include_parent
 
         parents = self.type_registry.getTypeParents(type_name)
-        return self.required_parent_name in parents
+        return any(name in parents for name in self._parent_names)
         
     def _load_component_types(self):
         """Extract all component types from the type registry"""
