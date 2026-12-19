@@ -2142,10 +2142,20 @@ class SceneDevicePreview(QObject):
         for preview in (self._textures, self._lit):
             preview.hold(held)
 
-    def status(self) -> list[str]:
+    def lighting_notice(self) -> str:
         refusal = self._viewport.game_lighting_refusal
-        told = [self.tr("{reason} The meshes are drawn with their textures.").format(reason=refusal)] if refusal else []
-        return [*told, *self._textures.status(), *self._lit.status()]
+        return self.tr("{reason} The meshes are drawn with their textures.").format(reason=refusal) if refusal else ""
+
+    def status(self) -> list[str]:
+        notice = self.lighting_notice()
+        return [*([notice] if notice else []), *self._textures.status(), *self._lit.status()]
+
+    def draw_error(self) -> str:
+        """A whole-scene failure, separate from individual refused parts and progress messages."""
+        preview = self._lit if self._viewport.lighting_mode == "game" else self._textures
+        if preview._active and preview._error and preview._gathered == self._viewport.device_scene()[0]:
+            return preview._error
+        return ""
 
     def refused(self) -> set[str]:
         textures, lit = self._textures.failed_parts(), self._lit.failed_parts()

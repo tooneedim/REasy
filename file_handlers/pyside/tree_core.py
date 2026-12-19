@@ -162,7 +162,11 @@ class TreeModel(QAbstractItemModel):
     def flags(self, index):
         if not index.isValid():
             return Qt.NoItemFlags
-        return Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        raw = index.internalPointer().raw
+        if isinstance(raw, dict) and (raw.get("type") in ("gameobject", "folder") or "element_index" in raw):
+            flags |= Qt.ItemIsDragEnabled
+        return flags
     
     def getIndexFromItem(self, item):
         if item is self.rootItem:
@@ -203,6 +207,30 @@ class TreeModel(QAbstractItemModel):
     
     def addChild(self, parent_item, child_raw):
         return self.addChildren(parent_item, [child_raw])
+
+    def move_item(self, item, destination, before=None):
+        """Move a built tree item without recreating editors or losing persistent indexes."""
+        source = item.parent
+        row = item.row()
+        target = before.row() if before else destination.child_count()
+        if source is destination and target in (row, row + 1):
+            return
+        if not self.beginMoveRows(self.getIndexFromItem(source), row, row,
+                                  self.getIndexFromItem(destination), target):
+            raise ValueError("Invalid tree move")
+        if source is destination and row < target:
+            target -= 1
+        source._raw_children.pop(row)
+        source._children.pop(row)
+        source._children = {i - (i > row): child for i, child in source._children.items()}
+        destination._raw_children.insert(target, item.raw)
+        destination._children = {i + (i >= target): child for i, child in destination._children.items()}
+        destination._children[target] = item
+        item._parent = weakref.ref(destination)
+        for parent in {source, destination}:
+            parent._child_to_row = {id(child): i for i, child in parent._children.items()}
+            parent._children_list = None
+        self.endMoveRows()
 
 
     def removeRow(self, row, parent=QModelIndex()):

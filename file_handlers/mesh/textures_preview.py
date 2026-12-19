@@ -128,16 +128,18 @@ def bind_parts(parts, game: str, exact: bool, skinned: bool, files: Mapping[str,
     if exact:
         profile = mmtr_profile_for_game(game)
         catalog = light_pass_catalog_for(profile)
-    materials: dict[tuple[str, str | None], ShownDraw | Exception] = {}
+    materials: dict[tuple[str, str | None, bool], ShownDraw | Exception] = {}
     textures = {} if decoded is None else decoded
     bound = {}
     for part in parts:
-        if (part.key, part.route) not in materials:
+        # Unnamed geometry can mix opaque reference meshes with translucent collision shapes.
+        key = part.key, part.route, part.transparent
+        if key not in materials:
             try:
-                materials[part.key, part.route] = _part_draw(part, game, skinned, masters, profile, catalog, lease)
+                materials[key] = _part_draw(part, game, skinned, masters, profile, catalog, lease)
             except (ValueError, FileNotFoundError) as exc:
-                materials[part.key, part.route] = exc
-        draw = materials[part.key, part.route]
+                materials[key] = exc
+        draw = materials[key]
         if isinstance(draw, Exception):
             bound[part.index] = draw
             continue

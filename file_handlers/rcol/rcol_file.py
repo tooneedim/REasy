@@ -283,6 +283,9 @@ class RcolFile:
         
     def do_write(self, handler: FileHandler) -> bool:
         """Write RCOL file"""
+        if handler.file_version >= 25:
+            # Refuse overlapping request slots before emitting a file we cannot reopen.
+            self.setup_references(handler.file_version)
         handler.clear()
         
         header = Header()

@@ -28,6 +28,7 @@ Thumbs.db
 # Local app data written when running from the source tree
 settings.json
 /bookmarks.json
+/highlights.json
 /.reasy_bookmarks.json
 .clipboard
 .cache/
@@ -36,6 +37,7 @@ resources/i18n/*.qm
 secrets
 
 # Local workspace folders and files
+/.rabbit/
 src
 templates
 downloads

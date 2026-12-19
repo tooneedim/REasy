@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 import os
 import uuid
@@ -9,6 +11,7 @@ lazy import numpy as np
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QRegularExpression, Qt, Signal, QSignalBlocker
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDockWidget,
     QDialog,
@@ -24,6 +27,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QSizePolicy,
     QTabWidget,
+    QTabBar,
     QToolButton,
     QAbstractItemView,
     QInputDialog,
@@ -39,14 +43,19 @@ from PySide6.QtWidgets import (
 )
 
 lazy from file_handlers.rsz.rsz_handler import RszHandler
+lazy from file_handlers.rsz.rsz_data_types import StringData, U32Data
 lazy from file_handlers.rsz.rsz_object_operations import RszObjectOperations
 lazy from file_handlers.pyside.component_selector import ComponentSelectorDialog
+lazy from utils.game_keys import game_key
 lazy from utils.id_manager import IdManager
 
 lazy from .names import reversed_names
 lazy from .request_set import IgnoreTag, RequestSet
 lazy from .rcol_structures import RcolGroup, RcolShape, StrippedName, calc_hash, stored_name
-lazy from .shape_types import ShapeType, create_shape
+lazy from .shape_types import ShapeType, create_shape, SHAPE_MAP
+lazy from .shape_userdata_dialog import ShapeUserDataDialog
+from .rcol_inspector import RcolInspector
+from .rcol_edits import DEFAULT_COLLIDER_USERDATA
 from .rcol_scene import SceneAttachment, build_scene_meshes
 lazy from file_handlers.mesh.mesh_file import MeshFile, MeshLoadMode
 lazy from file_handlers.mesh.mesh_handler import MeshHandler
@@ -62,12 +71,32 @@ lazy from ui.editor_widgets import styled_label, tool_button
 lazy from ui.icons import line_icon
 lazy from ui.styles import set_style_role
 lazy from utils.number_format import format_display_value
-lazy from utils.resource_file_utils import resolve_handler_resource_data
+lazy from utils.resource_file_utils import (
+    ResourceResolutionContext,
+    natives_split,
+    resolve_handler_resource_data,
+    resource_context_for_app,
+)
 
 
 MESH_LOAD_FAILED_TITLE = QT_TRANSLATE_NOOP("RcolViewer", "Mesh Load Failed")
 NONE_TEXT = QT_TRANSLATE_NOOP("RcolViewer", "(none)")
 GROUP_NUMBER_TEXT = QT_TRANSLATE_NOOP("RcolViewer", "Group {number}")
+
+RE4_USERDATA_PARENTS = ("via.UserData", "via.physics.UserData")
+
+# Types observed in RE4's .rcol.25 shape slots, ordered by frequency.
+# Request-set roots can use additional types that do not occur on shapes.
+RE4_SHAPE_USERDATA_TYPES = (
+    DEFAULT_COLLIDER_USERDATA,
+    "chainsaw.collision.EnemyDamageUserData",
+    "chainsaw.collision.PlayerDamageUserData",
+    "chainsaw.collision.DamageUserData",
+    "chainsaw.collision.AttackUserData",
+    "chainsaw.collision.GimmickDamageUserData",
+    "chainsaw.collision.TouchUserData",
+    "chainsaw.collision.GimmickSensorUserData",
+)
 
 
 @dataclass(frozen=True)
@@ -87,9 +116,11 @@ class MeshAttachmentEntry:
     filepath: str
     attachment: SceneAttachment
     enabled: bool = True
+    local: bool = False
+    plain: bool = False
 
 
-class RcolViewer(QWidget):
+class RcolViewer(QWidget, RcolInspector):
     modified_changed = Signal(bool)
     NODE_ROLE = Qt.UserRole + 1
     TAB_ACTIONS = {
@@ -115,6 +146,7 @@ class RcolViewer(QWidget):
         self._detail_host: QWidget | None = None
         self._embedded_headless_viewer: QWidget | None = None
         self._embedded_headless_handler: RszHandler | None = None
+        self._attack_name_fields = {}
         self._headless_status: QLabel | None = None
         self._headless_body: QVBoxLayout | None = None
         self._scene_preview: ScenePreviewWidget | None = None
@@ -124,6 +156,7 @@ class RcolViewer(QWidget):
         self._dock_host: QMainWindow | None = None
         self._preview_dock: QDockWidget | None = None
         self._preview_hint: QLabel | None = None
+        self._lighting_error = ""
         self._load_mesh_button: QPushButton | None = None
         self._load_mesh_from_pak_button: QPushButton | None = None
         self._mesh_pak_path_input: QLineEdit | None = None
@@ -132,6 +165,7 @@ class RcolViewer(QWidget):
 
         self._setup_ui()
         self._rebuild_navigation()
+        self._checkpoint()
 
     @property
     def modified(self) -> bool:
@@ -139,6 +173,8 @@ class RcolViewer(QWidget):
 
     @modified.setter
     def modified(self, value: bool):
+        if not value and self._embedded_headless_viewer is not None:
+            self._embedded_headless_viewer.modified = False
         if self._modified != value:
             self._modified = value
             self.modified_changed.emit(value)
@@ -169,6 +205,7 @@ class RcolViewer(QWidget):
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(0)
         self.nav_tabs = QTabWidget()
+        self._setup_navigation_tools(left_layout)
         self.nav_tabs.setDocumentMode(True)
         self.nav_tabs.currentChanged.connect(self._on_nav_tab_changed)
         left_layout.addWidget(self.nav_tabs)
@@ -207,16 +244,42 @@ class RcolViewer(QWidget):
 
         self.detail_title = styled_label(self.tr("Select a node"), heading="section")
         self.detail_title.setObjectName("rcolDetailTitle")
+        self.detail_title.setTextFormat(Qt.PlainText)
+        self.detail_title.setWordWrap(True)
         self.path_label = QLabel("")
         self.path_label.setObjectName("rcolPath")
-        right_layout.addWidget(self.detail_title)
+        heading = QHBoxLayout()
+        heading.addWidget(self.detail_title, 1)
+        self._actions = QPushButton(self.tr("Actions ▾"))
+        self._actions.clicked.connect(lambda: self._show_actions())
+        heading.addWidget(self._actions)
+        show_preview = QPushButton(self.tr("Show 3D / RSZ"))
+        show_preview.clicked.connect(lambda: self._preview_dock.show())
+        heading.addWidget(show_preview)
+        right_layout.addLayout(heading)
+        self._scope = styled_label("", heading="section")
+        self._scope.setTextFormat(Qt.PlainText)
+        self._scope.setWordWrap(True)
+        right_layout.addWidget(self._scope)
+        self.path_label.setWordWrap(True)
+        self.path_label.setTextFormat(Qt.PlainText)
         right_layout.addWidget(self.path_label)
+        self._pages = QTabBar()
+        self._pages.setExpanding(False)
+        self._pages.setDocumentMode(True)
+        self._pages.addTab(self.tr("Properties"))
+        self._pages.addTab(self.tr("Linked UserData"))
+        self._pages.addTab(self.tr("IDs and hashes"))
+        self._pages.currentChanged.connect(self._change_page)
+        right_layout.addWidget(self._pages)
 
         scroll = QScrollArea()
+        self._scroll = scroll
         scroll.setWidgetResizable(True)
         self._detail_host = QWidget()
         self.detail_form = QFormLayout(self._detail_host)
         self.detail_form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        self.detail_form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         self.detail_form.setVerticalSpacing(8)
         scroll.setWidget(self._detail_host)
         right_layout.addWidget(scroll)
@@ -233,7 +296,26 @@ class RcolViewer(QWidget):
         preview_layout.setSpacing(6)
         self._preview_hint = QLabel(self.tr("Select a shape or request set to highlight it."))
         self._preview_hint.setObjectName("rcolPath")
+        self._preview_hint.setWordWrap(True)
+        self._preview_hint.setTextFormat(Qt.PlainText)
         preview_layout.addWidget(self._preview_hint)
+        self._preview_status = QLabel()
+        self._preview_status.setTextFormat(Qt.PlainText)
+        self._preview_status.setWordWrap(True)
+        self._preview_status.hide()
+        preview_layout.addWidget(self._preview_status)
+        controls = QHBoxLayout()
+        self._isolate = QCheckBox(self.tr("Only this group"))
+        self._isolate.toggled.connect(lambda: self._refresh_scene_preview(self._current_payload()))
+        controls.addWidget(self._isolate)
+        self._edit_mode = QComboBox()
+        self._edit_mode.setToolTip(self.tr("Choose a handle, drag its axes, or press Esc to cancel."))
+        controls.addWidget(self._edit_mode)
+        self._handle_help = styled_label(self.tr("Drag an axis · Esc to cancel"), tone="muted")
+        self._handle_help.hide()
+        controls.addWidget(self._handle_help)
+        controls.addStretch()
+        preview_layout.addLayout(controls)
         mesh_actions_row = QHBoxLayout()
         mesh_actions_row.setSpacing(6)
         self._load_mesh_button = QPushButton(line_icon("folder_open"), self.tr("Load Mesh…"))
@@ -254,13 +336,19 @@ class RcolViewer(QWidget):
         self._attached_mesh_list = QListWidget(preview_tab)
         self._attached_mesh_list.itemChanged.connect(self._on_attached_mesh_item_changed)
         self._attached_mesh_list.setMaximumHeight(110)
+        self._attached_mesh_list.hide()
         preview_layout.addWidget(self._attached_mesh_list)
         self._scene_preview = ScenePreviewWidget(
             preview_tab,
             controls="rcol",
             settings=getattr(getattr(self.handler, "app", None), "settings", None),
         )
-        self._scene_preview.setMinimumHeight(300)
+        self._scene_preview.setMinimumHeight(210)
+        from .rcol_viewport import ShapeTool
+        self._shape_tool = ShapeTool(self)
+        self._scene_preview.set_edit_tool(self._shape_tool)
+        self._edit_mode.currentIndexChanged.connect(self._shape_tool.mode_changed)
+        self._scene_preview.object_clicked.connect(self._shape_tool.pick)
         self._mesh_materials = MeshMaterialCollection(
             self._scene_preview,
             parent=self,
@@ -269,6 +357,7 @@ class RcolViewer(QWidget):
             self._mesh_materials.set_texture_quality
         )
         self._device_preview = SceneDevicePreview(self._scene_preview, self._mesh_materials, self)
+        self._device_preview.status_changed.connect(self._fallback_failed_meshes, Qt.QueuedConnection)
         self._device_preview.set_active(True)
         preview_layout.addWidget(self._scene_preview, 1)
         self._preview_tabs.addTab(preview_tab, "3D")
@@ -330,6 +419,8 @@ class RcolViewer(QWidget):
         tree.setHeaderHidden(True)
         tree.setSelectionMode(QAbstractItemView.SingleSelection)
         tree.itemSelectionChanged.connect(self._on_tree_selection_changed)
+        tree.setContextMenuPolicy(Qt.CustomContextMenu)
+        tree.customContextMenuRequested.connect(lambda pos: self._show_actions(tree, pos))
         return tree
 
     def _rebuild_navigation(self, payload_to_select: NavPayload | None = None):
@@ -473,10 +564,20 @@ class RcolViewer(QWidget):
             raise IndexError(f"Invalid tree payload selection: {payload}")
         self.path_label.setText(self._build_path(item))
         self._render_payload(payload)
+        self._remember_selection(payload)
         self._sync_tab_action_state()
 
     def _on_nav_tab_changed(self, _index: int):
         self._sync_tab_action_state()
+        if self.detail_form is not None:
+            self._search.clear()
+            tree = self.nav_tabs.currentWidget()
+            if not tree.currentItem():
+                tree.setCurrentItem(tree.topLevelItem(0))
+            elif self._is_payload_valid(self._current_payload()):
+                self.path_label.setText(self._build_path(tree.currentItem()))
+                self._render_payload(self._current_payload())
+                self._remember_selection(self._current_payload())
 
     def _active_tab_key(self) -> str | None:
         if self.nav_tabs is None:
@@ -582,16 +683,12 @@ class RcolViewer(QWidget):
             return set()
         if payload.kind == "shape" and payload.group_index is not None and payload.shape_index is not None:
             return {self._preview_key_for_shape(payload.group_index, payload.shape_index, payload.mirror)}
-        if payload.kind == "request_set" and payload.request_index is not None:
-            if not (0 <= payload.request_index < len(self.rcol.request_sets)):
-                return set()
-            req = self.rcol.request_sets[payload.request_index]
-            group_index = int(getattr(req.info, "group_index", -1))
-            if not (0 <= group_index < len(self.rcol.groups)):
-                return set()
+        if payload.kind in ("group", "group_shapes", "request_set") and self._is_payload_valid(payload):
+            group_index = self._group_index(payload)
             return {
-                self._preview_key_for_shape(group_index, shape_index, False)
-                for shape_index in range(len(self.rcol.groups[group_index].shapes))
+                self._preview_key_for_shape(group_index, shape_index, mirror)
+                for mirror in ((payload.mirror,) if payload.kind == "group_shapes" else (False, True))
+                for shape_index in range(len(self._shape_list(group_index, mirror) or []))
             }
         return set()
 
@@ -600,13 +697,26 @@ class RcolViewer(QWidget):
             return
         highlighted = self._highlight_keys_for_payload(payload)
         attachments = self._active_attachments()
+        group = self._group_index(payload)
+        self._isolate.setEnabled(group is not None)
+        self._shape_tool.select(payload, attachments)
+        reset = getattr(self, "_reset_camera", True)
         self._scene_preview.set_scene(
-            build_scene_meshes(self.rcol, attachments=attachments),
+            build_scene_meshes(self.rcol, attachments=attachments, only_group=group if self._isolate.isChecked() else None),
             highlighted_keys=highlighted,
+            reset_camera=reset,
         )
-        self._scene_preview.refuse_game_lighting("" if attachments else self.tr("Load a mesh for Game lighting."))
+        self._reset_camera = False
+        refusal = self._lighting_error
+        if not attachments:
+            refusal = self.tr("Load a mesh for Game lighting.")
+        elif any(entry.enabled and entry.plain for entry in self._attached_mesh_entries):
+            refusal = self.tr("Some mesh materials are unavailable. Showing untextured geometry.")
+        self._scene_preview.refuse_game_lighting(refusal)
         if self._preview_hint is not None:
-            if payload and payload.kind == "request_set":
+            if payload and payload.kind in ("group", "group_shapes"):
+                self._preview_hint.setText(self.tr("Group [{g}] · {n} highlighted shapes").format(g=group, n=len(highlighted)))
+            elif payload and payload.kind == "request_set":
                 self._preview_hint.setText(
                     self.tr("Request set selected: all linked group shapes are highlighted.")
                 )
@@ -618,7 +728,9 @@ class RcolViewer(QWidget):
                         for request_set in self.rcol.request_sets
                         if int(getattr(request_set.info, "group_index", -1)) == payload.group_index
                     )
-                if occurrence_count > 0:
+                if payload.mirror:
+                    self._preview_hint.setText(self.tr("Mirror shape · Geometry only"))
+                elif occurrence_count > 0:
                     self._preview_hint.setText(
                         self.tr(
                             "Shape selected: highlighted across {count} request-set occurrence(s)."
@@ -646,7 +758,7 @@ class RcolViewer(QWidget):
         try:
             self._add_mesh_attachment(filepath)
             self._rebuild_attached_mesh_list()
-            self._refresh_scene_preview(self._current_payload())
+            self._refresh_attachment_preview()
         except Exception as exc:
             QMessageBox.warning(
                 self,
@@ -693,7 +805,7 @@ class RcolViewer(QWidget):
         try:
             self._add_mesh_attachment(resolved_path, mesh_data)
             self._rebuild_attached_mesh_list()
-            self._refresh_scene_preview(self._current_payload())
+            self._refresh_attachment_preview()
         except Exception as exc:
             QMessageBox.warning(
                 self,
@@ -704,15 +816,49 @@ class RcolViewer(QWidget):
     def _rebuild_attached_mesh_list(self):
         if self._attached_mesh_list is None:
             return
+        self._attached_mesh_list.setVisible(bool(self._attached_mesh_entries))
+        self._reset_camera = True
         blocker = QSignalBlocker(self._attached_mesh_list)
         self._attached_mesh_list.clear()
         for entry in self._attached_mesh_entries:
             item = QListWidgetItem(os.path.basename(entry.filepath) or entry.filepath)
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked if entry.enabled else Qt.Unchecked)
-            item.setToolTip(entry.filepath)
+            self._set_mesh_tooltip(item, entry)
             self._attached_mesh_list.addItem(item)
         del blocker
+
+    def _set_mesh_tooltip(self, item, entry):
+        tip = entry.filepath
+        if entry.plain:
+            tip += "\n" + self.tr("Some mesh materials are unavailable. Showing untextured geometry.")
+        item.setToolTip(tip)
+
+    def _fallback_failed_meshes(self):
+        if self._scene_preview is None:
+            return
+        error = self._device_preview.draw_error()
+        if error and self._scene_preview.lighting_mode == "game":
+            # A missing light pass fails the entire frame, even when every MDF part resolved.
+            # Keep the material sessions and the user's preferred shading for the next mesh.
+            self._lighting_error = error
+            self._scene_preview.refuse_game_lighting(error)
+            error = ""
+        if not error and self._lighting_error:
+            error = self._device_preview.lighting_notice()
+        if self._preview_status.text() != error:
+            self._preview_status.setText(error)
+            self._preview_status.setVisible(bool(error))
+        failed = self._device_preview.refused()
+        changed = False
+        for row, entry in enumerate(self._attached_mesh_entries):
+            if entry.local and entry.enabled and not entry.plain and entry.key in failed:
+                entry.plain = True
+                with QSignalBlocker(self._attached_mesh_list):
+                    self._set_mesh_tooltip(self._attached_mesh_list.item(row), entry)
+                changed = True
+        if changed:
+            self._refresh_scene_preview(self._current_payload())
 
     def _on_attached_mesh_item_changed(self, _item: QListWidgetItem):
         if self._attached_mesh_list is None:
@@ -722,12 +868,30 @@ class RcolViewer(QWidget):
                 continue
             entry = self._attached_mesh_entries[idx]
             entry.enabled = self._attached_mesh_list.item(idx).checkState() == Qt.Checked
-            if self._mesh_materials is not None:
+            if self._mesh_materials is not None and entry.key in self._mesh_materials:
                 self._mesh_materials.set_enabled(entry.key, entry.enabled)
-        self._refresh_scene_preview(self._current_payload())
+        self._refresh_attachment_preview()
+
+    def _refresh_attachment_preview(self):
+        self._lighting_error = ""
+        payload = self._current_payload()
+        if payload and payload.kind == "shape":
+            self._render_payload(payload)
+        else:
+            self._refresh_scene_preview(payload)
 
     def _active_attachments(self) -> list[SceneAttachment]:
-        return self._aligned_attachments([entry.attachment for entry in self._attached_mesh_entries if entry.enabled])
+        attachments = []
+        for entry in self._attached_mesh_entries:
+            if not entry.enabled:
+                continue
+            attachment = entry.attachment
+            if entry.plain and attachment.mesh is not None:
+                # One untextured batch using all original triangles, including cutouts.
+                draw = replace(attachment.mesh, batches=[], color=(0.72, 0.75, 0.78, 1.0))
+                attachment = replace(attachment, mesh=draw)
+            attachments.append(attachment)
+        return self._aligned_attachments(attachments)
 
     def _aligned_attachments(self, attachments: list[SceneAttachment]) -> list[SceneAttachment]:
         aligned: list[SceneAttachment] = []
@@ -776,15 +940,30 @@ class RcolViewer(QWidget):
         filepath: str,
         data: bytes | None = None,
     ) -> MeshHandler:
+        app = getattr(self.handler, "app", None)
+        game = getattr(self.handler, "game_version", "") or getattr(app, "settings", {}).get("game_version", "")
+        context = getattr(self.handler, "resource_context", None)
         if data is None:
-            with open(filepath, "rb") as stream:
-                data = stream.read()
+            path = Path(filepath).absolute()
+            data = path.read_bytes()
+            context = context or resource_context_for_app(app, game=game)
+            # Resolve loose material and texture references relative to this mesh's
+            # unpacked tree, without changing the RCOL or opening a project.
+            split = natives_split(path)
+            if split and not (context and context.project_dir):
+                root, _ = split
+                context = replace(
+                    context or ResourceResolutionContext(),
+                    project_dir=str(root.parents[1]),
+                    path_prefix="/".join(root.parts[-2:]),
+                    game=game or getattr(context, "game", ""),
+                )
         handler = MeshHandler.from_bytes(
             filepath,
             data,
-            app=getattr(self.handler, "app", None),
-            resource_context=getattr(self.handler, "resource_context", None),
-            game_version=getattr(self.handler, "game_version", ""),
+            app=app,
+            resource_context=context,
+            game_version=game,
             load_mode=MeshLoadMode.SCENE,
         )
         mesh = getattr(handler, "mesh", None)
@@ -815,10 +994,17 @@ class RcolViewer(QWidget):
             attachment_key=key,
             material_key=materials.material_key,
         )
-        self._attached_mesh_entries.append(
-            MeshAttachmentEntry(key, filepath, attachment)
-        )
-        self._mesh_materials.add(key, materials)
+        entry = MeshAttachmentEntry(key, filepath, attachment, local=data is None)
+        try:
+            self._mesh_materials.add(key, materials)
+        except (OSError, ValueError) as exc:
+            if not entry.local:
+                raise
+            print(f"RCOL [warning] {filepath}: {exc}")
+            entry.plain = True
+        else:
+            entry.plain = entry.local and not materials.profiles
+        self._attached_mesh_entries.append(entry)
 
     def _build_attachment_scene(
         self,
@@ -842,6 +1028,7 @@ class RcolViewer(QWidget):
             mesh,
             key=key,
             ignore_highlight_filter=True,
+            include_vertex_colors=False,
             material_key=material_key,
         )
         return meshes[0] if meshes else None
@@ -910,6 +1097,11 @@ class RcolViewer(QWidget):
         if not self._is_payload_valid(payload):
             raise IndexError(f"Invalid payload render request: {payload}")
         self._clear_detail()
+        self._geometry_spins = []
+        self._id_rows = set()
+        visibility = self._node_menu(payload)
+        self._actions.setVisible(not visibility.isEmpty())
+        visibility.deleteLater()
         handlers = {
             "groups": self._render_groups_overview,
             "group": self._render_group,
@@ -925,12 +1117,22 @@ class RcolViewer(QWidget):
         fn = handlers.get(payload.kind)
         if not fn:
             self.detail_title.setText(self.tr("Unsupported node"))
-            self._row_text("Info", self.tr("No editor is available for this node."))
+            self._row_text(self.tr("Info"), self.tr("No editor is available for this node."))
             return
         fn(payload)
+        self._link_start = self.detail_form.rowCount()
+        self._links(payload)
+        self._setup_pages(payload)
+        if payload.kind == "shape":
+            shape = self._get_shape(payload)
+            self.detail_title.setText(f"{self.detail_title.text()} · {self._shown_name(shape.info.name)} · {ShapeType(shape.info.shape_type).name}")
+        elif payload.kind == "request_set":
+            self.detail_title.setText(f"{self.detail_title.text()} · {self._shown_name(self.rcol.request_sets[payload.request_index].info.name)}")
         self._refresh_scene_preview(payload)
 
     def _row_text(self, label: str, text: str):
+        if label in ("GUID", "Layer GUID"):
+            self._id_rows.add(self.detail_form.rowCount())
         value_label = QLabel(text)
         value_label.setWordWrap(False)
         value_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -1074,16 +1276,22 @@ class RcolViewer(QWidget):
         dialog = ComponentSelectorDialog(
             self,
             type_registry=registry,
-            required_parent_name="via.physics.RequestSetColliderUserData",
+            required_parent_name=DEFAULT_COLLIDER_USERDATA,
             include_parent=True,
         )
-        dialog.setWindowTitle(self.tr("Select Instance Type"))
+        dialog.setWindowTitle(
+            self.tr("Select Request Set UserData Type") if self._is_re4_rcol() else self.tr("Select Instance Type")
+        )
         dialog.search_input.setPlaceholderText(self.tr("Type instance type name..."))
         if dialog.exec() != QDialog.Accepted:
             return None
         return dialog.get_selected_component()
 
-    def _prompt_shape_userdata_type(self) -> str | None:
+    def _is_re4_rcol(self) -> bool:
+        settings = self.handler.app.settings if self.handler.app is not None else {}
+        return self.handler.file_version == 25 and game_key(settings.get("game_version")) == "RE4"
+
+    def _prompt_shape_userdata_type(self, target_requests: list[RequestSet]) -> str | None:
         registry = self._resolve_type_registry()
         if not registry:
             QMessageBox.warning(
@@ -1093,15 +1301,62 @@ class RcolViewer(QWidget):
             )
             return None
 
+        if self._is_re4_rcol():
+            return self._prompt_re4_shape_userdata(registry, target_requests)
+        return self._browse_shape_userdata(registry, "via.UserData")
+
+    def _browse_shape_userdata(self, registry, parents) -> str | None:
         dialog = ComponentSelectorDialog(
             self,
             type_registry=registry,
-            required_parent_name="via.UserData",
+            required_parent_name=parents,
         )
         dialog.setWindowTitle(self.tr("Select Shape UserData Type"))
+        dialog.search_input.setPlaceholderText(self.tr("Type instance type name..."))
         if dialog.exec() != QDialog.Accepted:
             return None
         return dialog.get_selected_component()
+
+    def _prompt_re4_shape_userdata(self, registry, target_requests: list[RequestSet]) -> str | None:
+        """Return a registered type, an empty string for geometry only, or None to cancel."""
+        choices = [name for name in RE4_SHAPE_USERDATA_TYPES if registry.find_type_by_name(name)[1]]
+        # The root type can differ from the shapes in the same request.
+        table = self.rcol.rsz.object_table
+        counts = Counter(
+            self._resolve_instance_type_name(table[index])
+            for request in target_requests
+            for index in self._get_request_shape_object_indices(request)
+        )
+        current = max(range(len(choices)), key=lambda i: counts[choices[i]], default=0)
+        label = self.tr("Select or enter a shape UserData type")
+        if not target_requests:
+            label = self.tr(
+                "This group has no request set. Selecting a type creates one for the entire group.\n"
+                "Existing shapes will use via.physics.RequestSetColliderUserData.\n"
+                "Select or enter a UserData type for the new shape."
+            )
+
+        def is_userdata(name):
+            return registry.find_type_by_name(name)[1] and any(
+                parent in RE4_USERDATA_PARENTS for parent in registry.getTypeParents(name)
+            )
+
+        def all_types():
+            return sorted({info["name"] for info in registry.registry.values()
+                           if isinstance(info, dict) and info.get("name") and is_userdata(info["name"])})
+
+        dialog = ShapeUserDataDialog(self, label, choices, current, all_types, allow_empty=not target_requests)
+        try:
+            while dialog.exec() == QDialog.Accepted:
+                selected = dialog.selected_type
+                if selected == "" and not target_requests:
+                    return ""
+                if selected and is_userdata(selected):
+                    return selected
+                QMessageBox.warning(self, self.tr("Add Shape"), self.tr("Unknown UserData type: {}").format(selected))
+            return None
+        finally:
+            dialog.deleteLater()
 
     def _prompt_request_set_group_index(self) -> int | None:
         if not self.rcol.groups:
@@ -1201,15 +1456,8 @@ class RcolViewer(QWidget):
         # their per-group userdata window.
         legacy_request_start_indices, legacy_group_base_min_indices = self._legacy_request_shape_start_indices()
 
-        inserted_value = object_table[appended_object_index]
-        object_ops = self._get_headless_object_operations()
-        if object_ops:
-            object_ops._insert_into_object_table(insert_index, inserted_value)
-            shifted_old_index = appended_object_index + (1 if insert_index <= appended_object_index else 0)
-            object_ops._remove_from_object_table(shifted_old_index)
-        else:
-            inserted_value = object_table.pop(appended_object_index)
-            object_table.insert(insert_index, inserted_value)
+        # Headless RSZ has no GameObject table references. RCOL owns the indices below.
+        object_table.insert(insert_index, object_table.pop(appended_object_index))
 
         # Every object-table index at/after insertion point shifts by +1.
         if self.handler.file_version < 25:
@@ -1252,15 +1500,11 @@ class RcolViewer(QWidget):
         legacy_request_start_indices, legacy_group_base_min_indices = self._legacy_request_shape_start_indices()
 
         root_instance_id = object_table[object_index]
-        object_ops = self._get_headless_object_operations()
         embedded_viewer = self._embedded_headless_viewer
         if embedded_viewer and root_instance_id > 0:
             embedded_viewer.array_operations._delete_instance_and_children(root_instance_id)
 
-        if object_ops:
-            object_ops._remove_from_object_table(object_index)
-        else:
-            object_table.pop(object_index)
+        object_table.pop(object_index)
 
         # Every object-table index after the removed index shifts by -1.
         if self.handler.file_version < 25:
@@ -1393,6 +1637,31 @@ class RcolViewer(QWidget):
             len(self.rcol.rsz.instance_infos),
         )
 
+    def _create_shape_instances(self, type_names: list[str]) -> list[int] | None:
+        # These instances are appended, including any nested objects. Leave the
+        # object table and request sets untouched until all types are ready.
+        rsz = self.rcol.rsz
+        first = len(rsz.instance_infos)
+        result = []
+        try:
+            for name in type_names:
+                instance_id = self._create_instance_from_type_name(name)
+                if instance_id <= 0:
+                    raise ValueError(name)
+                result.append(instance_id)
+        except Exception as exc:
+            for index in range(first, len(rsz.instance_infos)):
+                rsz.parsed_elements.pop(index, None)
+                rsz.instance_hierarchy.pop(index, None)
+                self._embedded_headless_viewer.handler.id_manager.remove_instance(index)
+            del rsz.instance_infos[first:]
+            QMessageBox.warning(
+                self, self.tr("Add Shape"),
+                self.tr("Failed to initialize request-set userdata:\n{}").format(exc),
+            )
+            return None
+        return result
+
     def _initialize_shape_userdata_instances_at_indices(self, target_indices: list[int], template_instance_ids: list[int]):
         if not self.rcol.rsz or not target_indices or not template_instance_ids:
             return
@@ -1423,10 +1692,14 @@ class RcolViewer(QWidget):
         edit = self._line_edit(label, name, on_commit)
         if isinstance(name, StrippedName):
             edit.setPlaceholderText(self._shown_name(name))
+        self._hash_edit(label, name, on_commit)
+
+    def _hash_edit(self, label, name, on_commit):
+        self._id_rows.add(self.detail_form.rowCount())
         hash_edit = self._line_edit(
-            f"{label} Hash",
+            self.tr("{name} hash").format(name=label),
             f"{calc_hash(name):08X}",
-            lambda text: int(text, 16) != calc_hash(name) and on_commit(stored_name("", int(text, 16))),
+            lambda text: text and int(text, 16) != calc_hash(name) and on_commit(stored_name("", int(text, 16))),
         )
         hash_edit.setValidator(QRegularExpressionValidator(QRegularExpression("[0-9A-Fa-f]{1,8}"), hash_edit))
 
@@ -1436,6 +1709,7 @@ class RcolViewer(QWidget):
         spin.setRange(minimum, maximum)
         spin.setSingleStep(step)
         spin.setValue(float(value))
+        self._geometry_spins.append(spin)
         spin.valueChanged.connect(lambda v: self._on_float_spin_changed(on_change, float(v)))
         self.detail_form.addRow(label, spin)
         return spin
@@ -1462,6 +1736,7 @@ class RcolViewer(QWidget):
             spin.setValue(float(values[i] if i < len(values) else 0.0))
             row.addWidget(spin)
             spins.append(spin)
+            self._geometry_spins.append(spin)
 
         def emit_change(_v):
             on_change([float(s.value()) for s in spins])
@@ -1492,6 +1767,7 @@ class RcolViewer(QWidget):
         return btn
 
     def _mark_modified(self):
+        self._checkpoint()
         self.modified = True
         if hasattr(self.handler, "modified"):
             self.handler.modified = True
@@ -1504,6 +1780,9 @@ class RcolViewer(QWidget):
         refresh_headless: bool = False,
     ):
         self._sync_relationships()
+        if hasattr(self, "_search"):
+            with QSignalBlocker(self._search):
+                self._search.clear()
         if not sections:
             with QSignalBlocker(self.nav_tabs):
                 self._rebuild_navigation(payload_to_select=select_payload)
@@ -1563,6 +1842,8 @@ class RcolViewer(QWidget):
             item.setText(0, f"[{payload.auto_joint_index}] {name or self.tr('(empty)')}")
 
     def _invalidate_group_node(self, group_index: int):
+        with QSignalBlocker(self._search):
+            self._search.clear()
         self._rebuild_section("groups")
         self._select_payload(NavPayload(kind="group", group_index=group_index))
 
@@ -1577,7 +1858,8 @@ class RcolViewer(QWidget):
         tree, item = found
         with QSignalBlocker(tree):
             tree.setCurrentItem(item)
-        self.nav_tabs.setCurrentWidget(tree)
+        with QSignalBlocker(self.nav_tabs):
+            self.nav_tabs.setCurrentWidget(tree)
         self.path_label.setText(self._build_path(item))
         self._render_payload(payload)
         self._sync_tab_action_state()
@@ -1639,7 +1921,7 @@ class RcolViewer(QWidget):
 
     def _render_groups_overview(self, _payload: NavPayload):
         self.detail_title.setText(self.tr("Groups"))
-        self._row_text("Count", str(len(self.rcol.groups)))
+        self._row_text(self.tr("Count"), str(len(self.rcol.groups)))
 
     def _render_group(self, payload: NavPayload):
         group = self.rcol.groups[payload.group_index]
@@ -1647,16 +1929,17 @@ class RcolViewer(QWidget):
             self.tr("Group [{index}]").format(index=payload.group_index)
         )
 
-        self._name_edit("Name", group.info.name, lambda text: self._set_group_name(payload.group_index, text))
+        self._name_edit(self.tr("Name"), group.info.name, lambda text: self._set_group_name(payload.group_index, text))
         self._row_text("GUID", self._format_guid(group.info.guid))
         self._row_text("Layer GUID", self._format_guid(group.info.layer_guid))
+        self._id_rows.add(self.detail_form.rowCount())
         mask_guid_lines = [self._format_guid(mask_guid) for mask_guid in (group.info.mask_guids or [])]
         self._row_multiline_text(
             "Mask GUIDs", mask_guid_lines or [self.tr(NONE_TEXT)], max_lines=12
         )
-        self._row_text("Regular Shapes", str(len(group.shapes)))
+        self._row_text(self.tr("Regular Shapes"), str(len(group.shapes)))
         if self._supports_mirror_shapes():
-            self._row_text("Mirror Shapes", str(len(group.extra_shapes or [])))
+            self._row_text(self.tr("Mirror Shapes"), str(len(group.extra_shapes or [])))
 
         actions = QWidget()
         row = QHBoxLayout(actions)
@@ -1669,6 +1952,7 @@ class RcolViewer(QWidget):
             add_mirror.clicked.connect(lambda: self._add_shape(payload.group_index, mirror=True))
             row.addWidget(add_mirror)
         self.detail_form.addRow("", actions)
+        self._advanced(payload, group.info)
 
     def _render_group_shapes(self, payload: NavPayload):
         group = self.rcol.groups[payload.group_index]
@@ -1678,11 +1962,11 @@ class RcolViewer(QWidget):
         )
         count = len(self._shape_list(payload.group_index, payload.mirror))
         self._row_text(
-            "Group",
+            self.tr("Group"),
             self._shown_name(group.info.name)
             or self.tr(GROUP_NUMBER_TEXT).format(number=payload.group_index),
         )
-        self._row_text("Count", str(count))
+        self._row_text(self.tr("Count"), str(count))
         self._action_button(
             self.tr("Add {kind} Shape").format(kind=mirror_text),
             lambda: self._add_shape(payload.group_index, mirror=payload.mirror),
@@ -1698,55 +1982,53 @@ class RcolViewer(QWidget):
             ).format(index=payload.shape_index)
         )
 
-        self._name_edit("Name", shape.info.name, lambda text: self._set_shape_name(payload, text))
+        self._name_edit(self.tr("Name"), shape.info.name, lambda text: self._set_shape_name(payload, text))
         self._row_text("GUID", self._format_guid(shape.info.guid))
-        self._name_edit(
-            "Primary Joint",
+        self._joint_edit(
+            self.tr("Primary joint"),
             shape.info.primary_joint_name_str,
             lambda text: self._set_primary_joint(payload, text),
         )
-        self._name_edit(
-            "Secondary Joint",
+        self._joint_edit(
+            self.tr("Secondary joint"),
             shape.info.secondary_joint_name_str,
             lambda text: self._set_secondary_joint(payload, text),
         )
 
-        type_options = [(st.name, int(st)) for st in ShapeType if st not in (ShapeType.Invalid, ShapeType.Max)]
-        self._combo("Shape Type", type_options, int(shape.info.shape_type), lambda value: self._set_shape_type(payload, int(value)))
+        type_options = [(st.name, int(st)) for st in ShapeType if st in SHAPE_MAP]
+        self._combo(self.tr("Shape Type"), type_options, int(shape.info.shape_type), lambda value: self._set_shape_type(payload, int(value)))
         self._render_shape_geometry_fields(payload, shape)
-        associated_shape_object_ids = self._get_shape_object_id_entries(payload)
-        self._row_multiline_text(
-            "Associated RSZ Object ID",
-            associated_shape_object_ids or [self.tr(NONE_TEXT)],
-            max_lines=10,
-        )
+        self._advanced(payload, shape.info)
+        if not self._is_re4_rcol():
+            self._row_multiline_text(self.tr("Associated RSZ Object ID"), self._get_shape_object_id_entries(payload)
+                                     or [self.tr(NONE_TEXT)], max_lines=10)
 
         self._action_button(self.tr("Delete Shape"), lambda: self._remove_shape(payload))
 
     def _render_shape_geometry_fields(self, payload: NavPayload, shape: RcolShape):
         shape_data = shape.shape
         if shape_data is None:
-            self._row_text("Geometry", self.tr("Unsupported or missing payload."))
+            self._row_text(self.tr("Geometry"), self.tr("Unsupported or missing payload."))
             return
 
         if hasattr(shape_data, "center") and hasattr(shape_data, "radius"):
-            self._vec_spin_row("Center", list(shape_data.center), lambda v: setattr(shape_data, "center", v))
-            self._float_spin("Radius", float(shape_data.radius), lambda v: setattr(shape_data, "radius", v), minimum=0.0)
+            self._vec_spin_row(self.tr("Center"), list(shape_data.center), lambda v: setattr(shape_data, "center", v))
+            self._float_spin(self.tr("Radius"), float(shape_data.radius), lambda v: setattr(shape_data, "radius", v), minimum=0.0)
             return
 
         if hasattr(shape_data, "start") and hasattr(shape_data, "end") and hasattr(shape_data, "radius"):
-            self._vec_spin_row("Start", list(shape_data.start), lambda v: setattr(shape_data, "start", v))
-            self._vec_spin_row("End", list(shape_data.end), lambda v: setattr(shape_data, "end", v))
-            self._float_spin("Radius", float(shape_data.radius), lambda v: setattr(shape_data, "radius", v), minimum=0.0)
+            self._vec_spin_row(self.tr("Start"), list(shape_data.start), lambda v: setattr(shape_data, "start", v))
+            self._vec_spin_row(self.tr("End"), list(shape_data.end), lambda v: setattr(shape_data, "end", v))
+            self._float_spin(self.tr("Radius"), float(shape_data.radius), lambda v: setattr(shape_data, "radius", v), minimum=0.0)
             return
 
         if hasattr(shape_data, "min") and hasattr(shape_data, "max"):
-            self._vec_spin_row("Min", list(shape_data.min), lambda v: setattr(shape_data, "min", v))
-            self._vec_spin_row("Max", list(shape_data.max), lambda v: setattr(shape_data, "max", v))
+            self._vec_spin_row(self.tr("Min"), list(shape_data.min), lambda v: setattr(shape_data, "min", v))
+            self._vec_spin_row(self.tr("Max"), list(shape_data.max), lambda v: setattr(shape_data, "max", v))
             return
 
         if hasattr(shape_data, "extent") and hasattr(shape_data, "matrix"):
-            self._vec_spin_row("Extent", list(shape_data.extent), lambda v: setattr(shape_data, "extent", v))
+            self._vec_spin_row(self.tr("Extent"), list(shape_data.extent), lambda v: setattr(shape_data, "extent", v))
             for row_index in range(4):
                 self._vec_spin_row(
                     f"Matrix Row {row_index}",
@@ -1764,8 +2046,8 @@ class RcolViewer(QWidget):
                     lambda v, i=idx: self._set_area_point(shape_data, i, v),
                     size=2,
                 )
-            self._float_spin("Bottom", float(shape_data.bottom), lambda v: setattr(shape_data, "bottom", v))
-            self._float_spin("Height", float(shape_data.height), lambda v: setattr(shape_data, "height", v), minimum=0.0)
+            self._float_spin(self.tr("Bottom"), float(shape_data.bottom), lambda v: setattr(shape_data, "bottom", v))
+            self._float_spin(self.tr("Height"), float(shape_data.height), lambda v: setattr(shape_data, "height", v), minimum=0.0)
             return
 
         if hasattr(shape_data, "vertices"):
@@ -1778,11 +2060,11 @@ class RcolViewer(QWidget):
                 )
             return
 
-        self._row_text("Geometry", self.tr("No editor for this shape payload yet."))
+        self._row_text(self.tr("Geometry"), self.tr("No editor for this shape payload yet."))
 
     def _render_request_sets_overview(self, _payload: NavPayload):
         self.detail_title.setText(self.tr("Request Sets"))
-        self._row_text("Count", str(len(self.rcol.request_sets)))
+        self._row_text(self.tr("Count"), str(len(self.rcol.request_sets)))
 
     def _render_request_set(self, payload: NavPayload):
         request_set = self.rcol.request_sets[payload.request_index]
@@ -1790,38 +2072,67 @@ class RcolViewer(QWidget):
             self.tr("Request Set [{index}]").format(index=payload.request_index)
         )
 
-        self._name_edit("Name", request_set.info.name, lambda text: self._set_request_name(payload.request_index, text))
-        self._name_edit("Key", request_set.info.key_name, lambda text: self._set_request_key(payload.request_index, text))
+        self._name_edit(self.tr("Name"), request_set.info.name, lambda text: self._set_request_name(payload.request_index, text))
+        self._name_edit(self.tr("Key"), request_set.info.key_name, lambda text: self._set_request_key(payload.request_index, text))
 
         linked_group = request_set.group
-        self._row_text("Linked Shape Count", str(len(linked_group.shapes) if linked_group else 0))
-        associated_objects = self._get_request_set_object_entries(payload.request_index)
-        self._row_multiline_text("Associated Objects", associated_objects, max_lines=12)
+        self._row_text(self.tr("Linked Shape Count"), str(len(linked_group.shapes) if linked_group else 0))
+        self._advanced(payload, request_set.info)
+        if not self._is_re4_rcol():
+            self._row_multiline_text(self.tr("Associated Objects"), self._get_request_set_object_entries(payload.request_index), max_lines=12)
 
 
     def _render_ignore_tags_overview(self, _payload: NavPayload):
         self.detail_title.setText(self.tr("Ignore Tags"))
-        self._row_text("Count", str(len(self.rcol.ignore_tags or [])))
+        self._row_text(self.tr("Count"), str(len(self.rcol.ignore_tags or [])))
 
     def _render_ignore_tag(self, payload: NavPayload):
         tag = self.rcol.ignore_tags[payload.ignore_index]
         self.detail_title.setText(
             self.tr("Ignore Tag [{index}]").format(index=payload.ignore_index)
         )
-        self._name_edit("Tag", tag.tag, lambda text: self._set_ignore_tag(payload.ignore_index, text))
+        self._name_edit(self.tr("Tag"), tag.tag, lambda text: self._set_ignore_tag(payload.ignore_index, text))
 
     def _render_auto_joints_overview(self, _payload: NavPayload):
         self.detail_title.setText(self.tr("Auto Generate Joints"))
-        self._row_text("Count", str(len(self.rcol.auto_generate_joint_descs or [])))
+        self._row_text(self.tr("Count"), str(len(self.rcol.auto_generate_joint_descs or [])))
 
     def _render_auto_joint(self, payload: NavPayload):
         idx = payload.auto_joint_index
         self.detail_title.setText(self.tr("Auto Joint [{index}]").format(index=idx))
         desc = self.rcol.auto_generate_joint_descs[idx]
-        self._line_edit("Descriptor", desc or "", lambda text: self._set_auto_joint_desc(idx, text))
+        self._line_edit(self.tr("Descriptor"), desc or "", lambda text: self._set_auto_joint_desc(idx, text))
 
         if idx < len(self.rcol.auto_generate_joint_entry_meta):
-            self._row_text("Metadata", str(self.rcol.auto_generate_joint_entry_meta[idx] or {}))
+            self._row_text(self.tr("Metadata"), str(self.rcol.auto_generate_joint_entry_meta[idx] or {}))
+
+    def _bind_attack_names(self, viewer):
+        rsz = self.rcol.rsz
+        for instance_id in set(rsz.object_table):
+            if instance_id <= 0:
+                continue
+            if self._resolve_instance_type_name(instance_id) != "chainsaw.collision.AttackUserData":
+                continue
+            fields = rsz.parsed_elements.get(instance_id, {})
+            name = fields.get("Name")
+            key_hash = fields.get("_KeyNameHash")
+            if isinstance(name, StringData) and isinstance(key_hash, U32Data):
+                text = name.value.rstrip("\x00")
+                self._attack_name_fields[name] = (key_hash, calc_hash(text) if text else 0)
+        if self._attack_name_fields:
+            viewer.field_edited.connect(self._update_attack_hash)
+
+    def _update_attack_hash(self, name):
+        if not isinstance(name, StringData) or name not in self._attack_name_fields:
+            return
+        key_hash, expected = self._attack_name_fields[name]
+        # Some attacks deliberately use another key. Preserve those and manual overrides.
+        if key_hash.value and key_hash.value != expected:
+            return
+        text = name.value.rstrip("\x00")
+        key_hash.value = calc_hash(text) if text else 0
+        self._attack_name_fields[name] = (key_hash, key_hash.value)
+        self._embedded_headless_viewer.tree.refresh_widgets_for([key_hash])
 
     def _refresh_headless_region(self):
         if self._headless_body is None or self._headless_status is None:
@@ -1844,6 +2155,7 @@ class RcolViewer(QWidget):
                 widget.deleteLater()
         self._embedded_headless_viewer = None
         self._embedded_headless_handler = None
+        self._attack_name_fields.clear()
 
         if not has_rsz:
             self._headless_body.addWidget(
@@ -1877,13 +2189,15 @@ class RcolViewer(QWidget):
         viewer.modified_changed.connect(lambda changed: self._mark_modified() if changed else None)
         self._embedded_headless_viewer = viewer
         self._embedded_headless_handler = rsz_handler
+        if self._is_re4_rcol():
+            self._bind_attack_names(viewer)
         self._headless_body.addWidget(viewer)
 
 
     def _add_group(self):
         group = RcolGroup()
         group.info.name = f"Group_{len(self.rcol.groups)}"
-        group.info.guid = b"\x00" * 16
+        group.info.guid = uuid.uuid4().bytes_le if self._is_re4_rcol() else b"\x00" * 16
         group.info.layer_guid = b"\x00" * 16
         group.info.mask_guids = []
         group.extra_shapes = []
@@ -2004,26 +2318,34 @@ class RcolViewer(QWidget):
             )
             return
         selected_userdata_type = None
+        new_request_type = None
+        target_requests = []
+        if not mirror and not self.rcol.rsz and self._is_re4_rcol():
+            QMessageBox.warning(
+                self, self.tr("Add Shape"), self.tr("This RCOL does not contain a headless RSZ block.")
+            )
+            return
         if not mirror and self.rcol.rsz:
-            selected_userdata_type = self._prompt_shape_userdata_type()
-            if not selected_userdata_type:
+            target_requests = [rs for rs in self.rcol.request_sets if rs.info.group_index == group_index]
+            selected_userdata_type = self._prompt_shape_userdata_type(target_requests)
+            if selected_userdata_type is None:
                 return
+            if selected_userdata_type and not target_requests and self._is_re4_rcol():
+                new_request_type = self._prompt_request_set_type()
+                if not new_request_type:
+                    return
 
         group = self.rcol.groups[group_index]
         old_shape_count = len(group.shapes)
 
         shape = RcolShape()
         shape.info.shape_type = ShapeType.Sphere
-        shape.info.guid = b"\x00" * 16
+        shape.info.guid = uuid.uuid4().bytes_le if self._is_re4_rcol() else b"\x00" * 16
         shape.shape = create_shape(ShapeType.Sphere)
         prefix = "MirrorShape" if mirror else "Shape"
         shape.info.name = f"{prefix}_{len(self._shape_list(group_index, mirror))}"
         if self.handler.file_version < 25 and not mirror:
             if self.rcol.rsz and selected_userdata_type:
-                target_requests = [
-                    rs for rs in self.rcol.request_sets
-                    if rs.info.group_index == group_index
-                ]
                 insertion_indices = []
                 if target_requests:
                     sorted_requests = sorted(
@@ -2056,31 +2378,44 @@ class RcolViewer(QWidget):
             else:
                 shape.info.user_data_index = old_shape_count
 
-        self._shape_list(group_index, mirror).append(shape)
-        if self.rcol.rsz and selected_userdata_type and self.handler.file_version >= 25 and not mirror:
-            target_requests = [
-                rs for rs in self.rcol.request_sets
-                if rs.info.group_index == group_index
-            ]
-            for request_set in sorted(
-                target_requests,
-                key=lambda rs: int(getattr(rs.info, "group_userdata_index_start", 0) or 0),
-            ):
-                insertion_index = request_set.info.group_userdata_index_start + old_shape_count
-                new_instance_id = self._create_instance_from_type_name(selected_userdata_type)
-                if new_instance_id <= 0:
-                    continue
-                object_table = self.rcol.rsz.object_table
-                if object_table is None:
-                    continue
+        if new_request_type:
+            # RE4 stores a separate slot per regular shape, even for a group
+            # that already had geometry before receiving its first request.
+            types = [new_request_type] + [DEFAULT_COLLIDER_USERDATA] * old_shape_count + [selected_userdata_type]
+            instance_ids = self._create_shape_instances(types)
+            if instance_ids is None:
+                return
+            table = self.rcol.rsz.object_table
+            root_index = len(table)
+            table.extend(instance_ids)
+            self._append_request_set(group_index, root_index, root_index + 1, instance_ids[0])
+        elif self.rcol.rsz and selected_userdata_type and self.handler.file_version >= 25 and not mirror:
+            target_requests.sort(key=lambda rs: rs.info.group_userdata_index_start)
+            instance_ids = self._create_shape_instances([selected_userdata_type] * len(target_requests))
+            if instance_ids is None:
+                return
+            object_table = self.rcol.rsz.object_table
+            for request_set, new_instance_id in zip(target_requests, instance_ids):
+                # Earlier insertions may have shifted this request's start.
+                start = request_set.info.group_userdata_index_start
+                insertion_index = start + old_shape_count
+                if not old_shape_count and not 0 <= start <= len(object_table):
+                    insertion_index = len(object_table)
                 object_table.append(new_instance_id)
                 self._insert_root_object_id_at(insertion_index, len(object_table) - 1)
+                if not old_shape_count:
+                    # The insertion shifts other ranges, but this slot starts our own.
+                    request_set.info.group_userdata_index_start = insertion_index
+        self._shape_list(group_index, mirror).append(shape)
         select_payload = NavPayload(
             kind="shape",
             group_index=group_index,
             shape_index=len(self._shape_list(group_index, mirror)) - 1,
             mirror=mirror,
         )
+        if new_request_type:
+            self._refresh_structure(select_payload, sections=("groups", "request_sets"), refresh_headless=True)
+            return
         self._sync_relationships()
         self._invalidate_group_node(group_index)
         if self.rcol.rsz:
@@ -2159,7 +2494,6 @@ class RcolViewer(QWidget):
         if target_group_index is None:
             return
 
-        new_request_id = self._next_request_id()
         target_group = self.rcol.groups[target_group_index]
         group_shape_count = len(target_group.shapes) if target_group else 0
         existing_group_requests = [
@@ -2167,13 +2501,21 @@ class RcolViewer(QWidget):
             if rs.info.group_index == target_group_index
         ]
         is_first_group_request = len(existing_group_requests) == 0
+        if self._is_re4_rcol() and is_first_group_request and self.rcol.rsz:
+            ids = self._create_shape_instances([selected_type] + [DEFAULT_COLLIDER_USERDATA] * group_shape_count)
+            if ids is None:
+                return
+            start = len(self.rcol.rsz.object_table)
+            self.rcol.rsz.object_table.extend(ids)
+            self._append_request_set(target_group_index, start, start + 1, ids[0])
+            self._refresh_structure(
+                NavPayload("request_set", request_index=len(self.rcol.request_sets) - 1),
+                sections=("request_sets",), refresh_headless=True,
+            )
+            return
 
-        reserve_shape_userdata_slots = (
-            self.handler.file_version >= 25
-            and not is_first_group_request
-            and group_shape_count > 0
-        )
-        reserved_shape_slots = group_shape_count if reserve_shape_userdata_slots else 0
+        # v25+ stores a distinct slot per shape even for the first request on a group.
+        reserved_shape_slots = group_shape_count if self.handler.file_version >= 25 else 0
         template_shape_instance_ids = (
             self._resolve_group_shape_template_instance_ids(target_group_index)
             if (not is_first_group_request and group_shape_count > 0)
@@ -2224,6 +2566,20 @@ class RcolViewer(QWidget):
             elif reserved_shape_slots > 0:
                 self._initialize_shape_userdata_instances(group_userdata_index_start, template_shape_instance_ids)
 
+        self._append_request_set(
+            target_group_index, request_set_userdata_index, group_userdata_index_start, root_instance_id, new_shape_offset
+        )
+        self._refresh_structure(
+            NavPayload(kind="request_set", request_index=len(self.rcol.request_sets) - 1),
+            sections=("request_sets",),
+            refresh_headless=True,
+        )
+
+    def _append_request_set(
+        self, target_group_index: int, request_set_userdata_index: int, group_userdata_index_start: int,
+        root_instance_id: int, new_shape_offset: int = 0,
+    ):
+        new_request_id = self._next_request_id()
         request_set = RequestSet(index=len(self.rcol.request_sets))
         request_set.info.name = f"RequestSet_{len(self.rcol.request_sets)}"
         request_set.info.group_index = target_group_index
@@ -2231,23 +2587,27 @@ class RcolViewer(QWidget):
         request_set.info.request_set_userdata_index = request_set_userdata_index
         request_set.info.group_userdata_index_start = group_userdata_index_start
         request_set.info.request_set_index = new_request_id
-        request_set.info.field0 = request_set.info.request_set_index
+        # RE4's first field is the persistent ID. The separate table index
+        # can collide with an existing ID when the original IDs have gaps.
+        request_set.info.field0 = (
+            max((rs.info.field0 for rs in self.rcol.request_sets), default=-1) + 1
+            if self._is_re4_rcol() else new_request_id
+        )
         if self.handler.file_version < 25:
             request_set.info.shape_offset = new_shape_offset
-        elif is_first_group_request:
-            request_set.info.shape_offset = 0
-        request_set.group = target_group
+        request_set.group = self.rcol.groups[target_group_index]
         request_set.instance = root_instance_id
         request_set.shape_userdata = []
         self.rcol.request_sets.append(request_set)
-        self._refresh_structure(
-            NavPayload(kind="request_set", request_index=len(self.rcol.request_sets) - 1),
-            sections=("request_sets",),
-            refresh_headless=True,
-        )
 
     def _remove_request_set(self, request_index: int):
         if request_index >= len(self.rcol.request_sets):
+            return
+        if self._is_re4_rcol() and hasattr(self, "_undo"):
+            def remove(rows):
+                rows.delete_request(request_index)
+                return NavPayload("request_sets")
+            self._edit_rows(remove)
             return
         request_set = self.rcol.request_sets[request_index]
         root_object_index = (
@@ -2351,3 +2711,5 @@ class RcolViewer(QWidget):
             if request_set.info.group_index < 0 or request_set.info.group_index >= len(self.rcol.groups):
                 request_set.info.group_index = 0
             request_set.group = self.rcol.groups[request_set.info.group_index]
+        if self.handler.file_version >= 25:
+            self.rcol.setup_references(self.handler.file_version)

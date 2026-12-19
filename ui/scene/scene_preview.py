@@ -1048,8 +1048,9 @@ class ScenePreviewWidget(OrbitCameraMixin, QWidget):
         if mode == self._gizmo_mode:
             return
         self._gizmo_mode = mode if mode in self.GIZMO_MODES else "position"
-        self._save_view_setting("scene_gizmo_mode", self._gizmo_mode)
-        self.gizmo_mode_buttons.button(self.GIZMO_MODES.index(self._gizmo_mode)).setChecked(True)
+        if self._controls != "rcol":
+            self._save_view_setting("scene_gizmo_mode", self._gizmo_mode)
+            self.gizmo_mode_buttons.button(self.GIZMO_MODES.index(self._gizmo_mode)).setChecked(True)
         self.gizmo_mode_changed.emit(self._gizmo_mode)
         self.update()
 
@@ -1924,7 +1925,8 @@ class ScenePreviewWidget(OrbitCameraMixin, QWidget):
     def _device_overlays(self, geometries: tuple[SceneGeometry, ...], meshes: list[SceneDrawMesh],
                          background: tuple[int, int, int], view: SceneView) -> LitOverlays:
         numbers = self._device_numbered(meshes)
-        selected = frozenset(numbers[key] for key in self._selection_keys if key in numbers)
+        outlined = self._highlighted_keys if self._controls == "rcol" else self._selection_keys
+        selected = frozenset(numbers[key] for key in outlined if key in numbers)
         pulse = round(255 * (0.22 + 0.10 * np.sin(time.perf_counter() * 3.5))) if selected else 56
         mode = self.wireframe_mode
         hovered = numbers.get(self._hover_key) if self._hover_key else None
@@ -1936,6 +1938,9 @@ class ScenePreviewWidget(OrbitCameraMixin, QWidget):
             selection_colour=(255, 219, 46, pulse), outline=max(1, round(2 * self._view_pixels()[0]
                                                                          / max(self.width(), 1))),
             filled=mode != "wire")
+        if self._controls == "rcol" and mode == "xray" and any(mesh.solid for mesh in geometries):
+            # X-ray draws every edge of overlapping volumes over the reference model.
+            scene = replace(scene, edge_colour=(*scene.edge_colour[:3], 14))
         probes = self._controls != "mesh"
         boxes = self._light_probe_box_entries() if probes and self.probe_viz_mode in {"volumes", "all"} else []
         points, colours = (self._probe_viz_points() if probes and self.probe_viz_mode in {"points", "all"}
@@ -2027,7 +2032,10 @@ class ScenePreviewWidget(OrbitCameraMixin, QWidget):
         for mesh in self._meshes:
             count = len(np.asarray(mesh.vertices).reshape(-1, 3))
             batches = []
-            for batch in mesh.batches or [SceneDrawBatch(indices=mesh.indices, material_name=mesh.material_name)]:
+            # RCOL shapes stay batchless on the source mesh for game lighting's shape_marks.
+            transparent = self._controls == "rcol" and len(mesh.color) == 4 and mesh.color[3] < 1
+            for batch in mesh.batches or [SceneDrawBatch(indices=mesh.indices, material_name=mesh.material_name,
+                                                        transparent=transparent)]:
                 shared = id(batch.indices), count
                 if shared not in triangles_of:
                     indices = np.asarray(batch.indices, np.uint32)
@@ -2059,9 +2067,11 @@ class ScenePreviewWidget(OrbitCameraMixin, QWidget):
             bones, weights = (None, None) if pose is None or pose.bones is None else (mesh.bones, mesh.weights)
             number = first.setdefault((id(mesh.vertices), id(mesh.normals), id(mesh.colors), id(mesh.uvs), id(bones)),
                                       len(geometries))
+            # In RCOL X-ray mode keep the reference model filled and outline only collision shapes.
+            reference = self._controls == "rcol" and self.wireframe_mode == "xray" and mesh.ignore_highlight_filter
             geometries.append(SceneGeometry(mesh.key, number, uvs, tuple(map(float, flat)),
                                             bones, weights, tuple(batches),
-                                            solid=bool(mesh.force_solid), edge_excluded=mesh.edge_excluded,
+                                            solid=bool(mesh.force_solid or reference), edge_excluded=mesh.edge_excluded,
                                             decal_receive=mesh.decal_receive,
                                             transparent_bias=mesh.transparent_bias,
                                             speedtree_placement=mesh.speedtree_placement,
@@ -2337,6 +2347,8 @@ class ScenePreviewWidget(OrbitCameraMixin, QWidget):
     def _set_wireframe_mode(self, mode: str):
         if mode not in self.WIREFRAME_MODES:
             return
+        if self._controls == "rcol" and (mode == "xray") != (self.wireframe_mode == "xray"):
+            self._device_changed()
         self.wireframe_mode = mode
         self._save_view_setting(self._wireframe_key, mode)
         self.update()

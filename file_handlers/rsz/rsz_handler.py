@@ -31,6 +31,7 @@ lazy from ui.styles import current_colors, get_tree_stylesheet
 lazy from ui.qt_timers import call_later
 lazy from ..pyside.tree_model import DataTreeBuilder
 lazy from ..pyside.tree_core import DeferredChildBuilder
+lazy from ..pyside.tree_reorder import DragButton
 lazy from ..pyside.tree_widgets import AdvancedTreeView
 lazy from utils.id_manager import IdManager, EmbeddedIdManager
 lazy from .rsz_array_operations import RszArrayOperations
@@ -270,6 +271,7 @@ class RszHandler(BaseFileHandler):
 
 class RszViewer(QWidget):
     modified_changed = Signal(bool)
+    field_edited = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -325,6 +327,8 @@ class RszViewer(QWidget):
         self.lazy_builder = RszLazyNodeBuilder(self)
 
     def mark_modified(self, changed_obj=None):
+        if changed_obj is not None:
+            self.field_edited.emit(changed_obj)
         if not self._modified:
             self._modified = True
             self.modified_changed.emit(True)
@@ -433,6 +437,8 @@ class RszViewer(QWidget):
         toolbar.setObjectName("rszToolbar")
         self.highlight_button = HighlightButton(self.tree, toolbar)
         row.addWidget(self.highlight_button)
+        self.drag_button = DragButton(self.tree, toolbar)
+        row.addWidget(self.drag_button)
         row.addStretch(1)
         if holds_scene(self.scn):
             self.scene_button = tool_button("layers", parent=toolbar)
@@ -888,6 +894,7 @@ class RszViewer(QWidget):
             go_dict = {
                 "data": [f"{go_name} (ID: {go_instance_id})", ""],
                 "type": "gameobject",
+                "gameobject": go,
                 "instance_id": go_instance_id,
                 "reasy_id": reasy_id,
                 "children": [],
@@ -936,6 +943,7 @@ class RszViewer(QWidget):
                     component_name = self.name_helper.get_instance_name(comp_instance_id)
                     comp_dict = {
                         "data": [f"{component_name} (ID: {comp_instance_id})", ""],
+                        "component_name": component_name,
                         "instance_id": comp_instance_id,
                         "reasy_id": reasy_id,
                         "children": [],
@@ -1046,6 +1054,11 @@ class RszViewer(QWidget):
             parent_dict["children"].append(nodes[instance_id])
 
     def _create_field_dict(self, field_name, data_obj, embedded_context=None, use_lazy=True):
+        node = self._build_field_node(field_name, data_obj, embedded_context, use_lazy)
+        node["field_name"] = field_name
+        return node
+
+    def _build_field_node(self, field_name, data_obj, embedded_context, use_lazy):
         builder = getattr(self, "lazy_builder", None)
         if isinstance(data_obj, (StructData, ArrayData)) and builder is None:
             builder = RszLazyNodeBuilder(self)

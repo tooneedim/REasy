@@ -15,6 +15,8 @@ from PySide6.QtCore import (
 from shiboken6 import isValid
 
 
+from .tree_reorder import ReorderableTreeView
+lazy from .tree_highlights import highlight_key, highlight_store
 lazy from .tree_core import TreeModel
 lazy from .component_selector import ComponentSelectorDialog 
 lazy from ui.template_manager_dialog import TemplateManagerDialog
@@ -33,6 +35,7 @@ lazy from utils.translate_utils import (
 lazy from file_handlers.pyside.value_widgets import StringInput
 lazy from file_handlers.rsz.rsz_gameobject_clipboard import RszGameObjectClipboard
 lazy from file_handlers.rsz.utils.rsz_embedded_utils import find_embedded_context
+lazy from file_handlers.rsz.utils.rsz_gameobject_utils import find_gameobject_by_id
 lazy from file_handlers.rsz.rsz_data_types import UserDataData
 lazy from ui.editor_widgets import icon_action, styled_label
 
@@ -83,7 +86,7 @@ class AdvancedStyledDelegate(QStyledItemDelegate):
         size.setHeight(self.default_row_height)
         return size
 
-class AdvancedTreeView(QTreeView):
+class AdvancedTreeView(ReorderableTreeView):
     TRANSLATION_CHAR_LIMIT = 2500
     # Name labels shrink by one indent per level below this depth so values share one column.
     VALUE_COLUMN_DEPTH = 7
@@ -97,6 +100,8 @@ class AdvancedTreeView(QTreeView):
         super().__init__(viewer)
         self._viewer = weakref.ref(viewer)
         self.highlight_pen = None
+        self.highlight_store = highlight_store()
+        self.highlight_store.changed.connect(self.viewport().update)
         self.highlights = weakref.WeakKeyDictionary()
         self.setItemDelegate(AdvancedStyledDelegate(self))
         self.setUniformRowHeights(False)
@@ -183,13 +188,27 @@ class AdvancedTreeView(QTreeView):
 
     def highlight_color(self, index):
         item = index.internalPointer()
-        return self.highlights.get(item.raw.get("obj", item))
+        if self.highlight_store.colors:
+            key = highlight_key(self.viewer, item)
+            if key is not None:
+                return self.highlight_store.colors.get(key)
+        return self.highlights.get(item.raw.get("obj") or item)
 
     def _on_item_click(self, index):
         if self.highlight_pen is None:
             return
         item = index.internalPointer()
-        target = item.raw.get("obj", item)
+        key = highlight_key(self.viewer, item)
+        if key is not None:
+            try:
+                self.highlight_store.toggle(key, self.highlight_pen)
+            except OSError as exc:
+                message = self.tr("Could not save highlights to {path}: {error}").format(
+                    path=self.highlight_store.path, error=exc
+                )
+                QMessageBox.warning(self, self.tr("Error"), message)
+            return
+        target = item.raw.get("obj") or item
         if self.highlights.pop(target, None) != self.highlight_pen:
             self.highlights[target] = self.highlight_pen
         self.viewport().update()
@@ -451,7 +470,10 @@ class AdvancedTreeView(QTreeView):
             icon_action(menu, "paste", self.tr("Paste Component"))
         icon_action(menu, "add", self.tr("Create Child GameObject"))
         menu.addSeparator()
-        icon_action(menu, "copy", self.tr("Copy GameObject"))
+        items = self._selected_scene_items(index)
+        copy_label = (self.tr("Copy Group ({} GameObjects)").format(len(items))
+                      if len(items) > 1 else self.tr("Copy GameObject"))
+        copy_action = icon_action(menu, "copy", copy_label)
         if has_go_clipboard:
             icon_action(menu, "paste", self.tr("Paste GameObject as Child"))
         menu.addSeparator()
@@ -466,11 +488,31 @@ class AdvancedTreeView(QTreeView):
             menu, "link", self.tr("Modify Prefab Path") if go_has_prefab else self.tr("Associate with Prefab")
         )
 
+        actions = {copy_action: lambda: self.copy_gameobject(index, items)}
+        self._add_move_actions(menu, items, actions)
+
         menu.addSeparator()
         icon_action(menu, "delete", self.tr("Delete GameObject"), danger=True)
         action = menu.exec_(QCursor.pos())
-        if(action): 
+        if action in actions:
+            actions[action]()
+        elif action:
             self._process_gameobject_action(action, index)
+
+    def _add_move_actions(self, menu, items, actions):
+        first = items[0]
+        if any(node.parent is not first.parent for node in items):
+            return
+        siblings = self._siblings(first.parent, first)
+        folders = self._is_folder_node(first)
+        if siblings[0] not in items or siblings[-1] not in items:
+            menu.addSeparator()
+        if siblings[0] not in items:
+            label = self.tr("Move Folder Up") if folders else self.tr("Move GameObject Up")
+            actions[icon_action(menu, "arrow_up", label)] = lambda: self._step_scene_items(items, -1)
+        if siblings[-1] not in items:
+            label = self.tr("Move Folder Down") if folders else self.tr("Move GameObject Down")
+            actions[icon_action(menu, "arrow_down", label)] = lambda: self._step_scene_items(items, 1)
 
     def _handle_root_menu(self, menu, index, has_go_clipboard):
         icon_action(menu, "add", self.tr("Create GameObject"))
@@ -495,10 +537,14 @@ class AdvancedTreeView(QTreeView):
             icon_action(menu, "paste", self.tr("Paste GameObject"))
         menu.addSeparator()
         icon_action(menu, "globe", self.tr("Translate Name"))
+        actions = {}
+        self._add_move_actions(menu, self._selected_scene_items(index), actions)
         menu.addSeparator()
         icon_action(menu, "delete", self.tr("Delete Folder"), danger=True)
         action = menu.exec_(QCursor.pos())
-        if action:
+        if action in actions:
+            actions[action]()
+        elif action:
             self._process_folder_action(action, index)
             
     def _handle_array_menu(self, menu, index, item_info, item):
@@ -545,32 +591,35 @@ class AdvancedTreeView(QTreeView):
             return
 
         actions = {}
-        selected_indices = self.get_selected_array_elements(item_info['parent_array_item'])
-        
-        if len(selected_indices) > 1:
-            copy_action = icon_action(
-                menu, "copy", self.tr("Copy Group ({} elements)").format(len(selected_indices))
-            )
-            actions[copy_action] = lambda: self.copy_array_elements(
-                item_info['parent_array_item'], selected_indices, index
-            )
-
-            delete_action = icon_action(
-                menu, "delete", self.tr("Delete Group ({} elements)").format(len(selected_indices)), danger=True
-            )
-            actions[delete_action] = lambda: self.delete_array_elements(
-                item_info['parent_array_item'], selected_indices
-            )
+        array = item_info["parent_array_item"]
+        position = item_info["element_index"]
+        positions = self.get_selected_array_elements(array)
+        if position not in positions:
+            positions = [position]
+        count = len(positions)
+        if count > 1:
+            copy_action = icon_action(menu, "copy", self.tr("Copy Group ({} elements)").format(count))
+            actions[copy_action] = lambda: self.copy_array_elements(array, positions, index)
         else:
-            item = index.internalPointer()
             copy_action = icon_action(menu, "copy", self.tr("Copy Element"))
-            actions[copy_action] = lambda: self.copy_array_element(item)
+            actions[copy_action] = lambda: self.copy_array_element(index.internalPointer())
 
-            delete_action = icon_action(menu, "delete", self.tr("Delete Element"), danger=True)
-            actions[delete_action] = lambda: self.delete_array_element(
-                item_info['parent_array_item'], item_info['element_index']
+        if positions[0] > 0:
+            up = icon_action(menu, "arrow_up", self.tr("Move Element Up"))
+            actions[up] = lambda: self._step_array_elements(array, positions, -1)
+        if positions[-1] < len(array_data.values) - 1:
+            down = icon_action(menu, "arrow_down", self.tr("Move Element Down"))
+            actions[down] = lambda: self._step_array_elements(array, positions, 1)
+
+        if count > 1:
+            delete_action = icon_action(
+                menu, "delete", self.tr("Delete Group ({} elements)").format(count), danger=True
             )
-        
+            actions[delete_action] = lambda: self.delete_array_elements(array, positions)
+        else:
+            delete_action = icon_action(menu, "delete", self.tr("Delete Element"), danger=True)
+            actions[delete_action] = lambda: self.delete_array_element(array, position)
+
         element_obj = array_data.values[item_info['element_index']]
         if element_obj.__class__.__name__ == "ObjectData" and not item_info.get("is_embedded"):
             menu.addSeparator()
@@ -729,7 +778,6 @@ class AdvancedTreeView(QTreeView):
             self.tr("Add Component"): lambda: self.add_component_to_gameobject(index),
             self.tr("Paste Component"): lambda: self.paste_component(index),
             self.tr("Create Child GameObject"): lambda: self.create_child_gameobject(index),
-            self.tr("Copy GameObject"): lambda: self.copy_gameobject(index),
             self.tr("Paste GameObject as Child"): lambda: self.paste_gameobject_as_child(index),
             self.tr("Export as Template"): lambda: self.export_gameobject_as_template(index),
             self.tr("Template Manager"): lambda: self.open_template_manager(index),
@@ -1664,6 +1712,7 @@ class AdvancedTreeView(QTreeView):
                     path += ".pfb"
         
         if(parent.object_operations.manage_gameobject_prefab(target_go, path)):
+            self.viewport().update()
             QApplication.beep()
             return
 
@@ -2040,6 +2089,7 @@ class AdvancedTreeView(QTreeView):
         return {
             "data": [display_name, ""],
             "type": "gameobject",
+            "gameobject": find_gameobject_by_id(self.viewer.scn, go_data.get("go_id", -1)),
             "instance_id": instance_id,
             "reasy_id": go_data.get('reasy_id', 0),
             "children": [],
@@ -2074,6 +2124,7 @@ class AdvancedTreeView(QTreeView):
                 component_name = parent_widget.name_helper.get_instance_name(comp_instance_id)
                 comp_dict = {
                     "data": [f"{component_name} (ID: {comp_instance_id})", ""],
+                    "component_name": component_name,
                     "instance_id": comp_instance_id,
                     "reasy_id": reasy_id,
                     "children": [],
@@ -2217,6 +2268,7 @@ class AdvancedTreeView(QTreeView):
         component_dict = {
             "data": [display_name, ""], 
             "type": "component",
+            "component_name": component_name,
             "instance_id": component_instance_id,
             "reasy_id": reasy_id,
             "children": [],
@@ -2730,54 +2782,12 @@ class AdvancedTreeView(QTreeView):
             self.scrollTo(last_child_idx)
 
     def get_selected_array_elements(self, parent_array_item):
-        selected_indices = []
-        model = self.model()
-        if not model:
-            return selected_indices
+        return sorted({
+            item.raw["element_index"]
+            for index in self.selectedIndexes()
+            if self._array_parent(item := index.internalPointer()) is parent_array_item
+        })
 
-        parent_index = model.getIndexFromItem(parent_array_item)
-        if not parent_index.isValid():
-            return selected_indices
-
-        selection_model = self.selectionModel()
-        if not selection_model:
-            return selected_indices
-
-        for index in selection_model.selectedIndexes():
-            if not self._index_belongs_to(index, parent_index):
-                continue
-            found, element_index = self._get_selected_element_index(
-                index
-            )
-            if found:
-                selected_indices.append(element_index)
-
-        return sorted(set(selected_indices))
-
-    @staticmethod
-    def _index_belongs_to(index, parent_index):
-        if not index.isValid():
-            return False
-        ancestor = index
-        while ancestor.isValid():
-            if ancestor == parent_index:
-                return True
-            ancestor = ancestor.parent()
-        return False
-
-    @staticmethod
-    def _get_selected_element_index(index):
-        item = index.internalPointer()
-        if not item or not isinstance(item.raw, dict):
-            return False, None
-        if "element_index" in item.raw:
-            return True, item.raw["element_index"]
-        element_obj = item.raw.get("obj")
-        if element_obj is None:
-            return False, None
-        element_index = getattr(element_obj, "_container_index", -1)
-        return element_index >= 0, element_index
-        
     def copy_component(self, component_instance_id):
         if component_instance_id <= 0:
             QMessageBox.warning(self, self.tr("Error"), self.tr("Invalid component"))
@@ -2839,26 +2849,12 @@ class AdvancedTreeView(QTreeView):
                 self.tr("Error pasting component: {}").format(e),
             )
 
-    def copy_gameobject(self, index):
+    def copy_gameobject(self, index, items=None):
         item = index.internalPointer()
-        reasy_id = item.raw.get("reasy_id")
         parent = self.viewer
-        instance_id = parent.handler.id_manager.get_instance_id(reasy_id)
-        if not instance_id:
-            QMessageBox.warning(
-                self,
-                self.tr("Error"),
-                self.tr("Could not determine GameObject instance ID"),
-            )
-            return
-            
-        go_object_id = -1
-        for i, obj_id in enumerate(parent.scn.object_table):
-            if obj_id == instance_id:
-                go_object_id = i
-                break
-                
-        if go_object_id < 0:
+        try:
+            ids = list(self._object_ids(items or [item]).values())
+        except KeyError:
             QMessageBox.warning(
                 self,
                 self.tr("Error"),
@@ -2871,15 +2867,14 @@ class AdvancedTreeView(QTreeView):
             embedded_context = None
             
         try:
-            success = parent.handler.copy_gameobject_to_clipboard(parent, go_object_id, embedded_context)
+            success = parent.handler.copy_gameobject_to_clipboard(parent, ids, embedded_context)
             if success:
-                go_name = ""
-                if hasattr(item, 'data') and item.data:
-                    go_name = item.data[0].split(' (ID:')[0]
-                    
-                msg = self.tr("GameObject '{name}' copied to clipboard").format(
-                    name=go_name
-                )
+                if len(ids) > 1:
+                    msg = self.tr("{} GameObjects copied to clipboard").format(len(ids))
+                else:
+                    msg = self.tr("GameObject '{name}' copied to clipboard").format(
+                        name=item.data[0].split(' (ID:')[0]
+                    )
                 QMessageBox.information(self, self.tr("Success"), msg)
             else:
                 QMessageBox.warning(
@@ -2953,21 +2948,20 @@ class AdvancedTreeView(QTreeView):
             )
             return
             
-        default_name = clipboard_data.get("name", "GameObject")
-        if default_name.strip() == "":
-            default_name = "GameObject"
-            
-        new_name, ok = QInputDialog.getText(self, self.tr("Paste GameObject"),
-                                          self.tr("Enter name for the pasted GameObject:"),
-                                          QLineEdit.Normal, default_name)
-        if not ok:
-            return
+        new_name = None
+        if not clipboard_data.get("hierarchy", {}).get("root_ids"):
+            default_name = clipboard_data.get("name", "").strip() or "GameObject"
+            new_name, ok = QInputDialog.getText(self, self.tr("Paste GameObject"),
+                                               self.tr("Enter name for the pasted GameObject:"),
+                                               QLineEdit.Normal, default_name)
+            if not ok:
+                return
             
         try:
             go_data = parent_widget.handler.paste_gameobject_from_clipboard(
                 parent_widget, parent_object_id, new_name, clipboard_data
             )
-            if go_data and go_data.get('success', False):
+            if go_data and (isinstance(go_data, list) or go_data.get('success', False)):
                 self.add_gameobject_to_ui_direct(go_data, parent_index)
                 QApplication.beep()
             else:

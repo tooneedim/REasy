@@ -170,88 +170,45 @@ class RszGameObjectClipboard(RszClipboardBase):
     @staticmethod
     def copy_gameobject_to_clipboard(viewer, gameobject_id, embedded_context=None, include_children=True):
         try:
-            if gameobject_id < 0 or gameobject_id >= len(viewer.scn.object_table):
-                print(f"Invalid GameObject ID: {gameobject_id}")
+            roots = gameobject_id if isinstance(gameobject_id, list) else [gameobject_id]
+            if not roots:
                 return False
-                
-            source_go = find_gameobject_by_id(viewer.scn, gameobject_id)
-            if source_go is None:
-                print(f"GameObject with ID {gameobject_id} not found")
-                return False
-                
-            source_instance_id = RszGameObjectClipboard._get_instance_id(viewer, gameobject_id)
-            if source_instance_id <= 0:
-                print(f"Invalid instance ID for GameObject {gameobject_id}")
-                return False
-                
-            source_name = get_instance_name_from_fields(
-                viewer.scn.parsed_elements.get(source_instance_id, {}),
-                RszGameObjectClipboard.DEFAULT_GO_NAME,
-            )
-            print(f"Copying GameObject '{source_name}' (ID: {gameobject_id})")
-            
-            prefab_path = None
-            if viewer.scn.is_scn:
-                if source_go.prefab_id >= 0 and source_go.prefab_id < len(viewer.scn.prefab_infos):
-                    source_prefab = viewer.scn.prefab_infos[source_go.prefab_id]
-                    if hasattr(viewer.scn, '_prefab_str_map') and source_prefab in viewer.scn._prefab_str_map:
-                        prefab_path = viewer.scn._prefab_str_map[source_prefab]
-            
-            component_instances = RszGameObjectClipboard._get_components_for_gameobject(viewer, source_go)
-            
-            if include_children:
-                child_gameobjects = RszGameObjectClipboard._collect_child_gameobjects(viewer, gameobject_id)
-            else:
-                child_gameobjects = []
-            
+            # Serialize the whole selection together so shared references get one mapping.
+            records = {}
+            all_instances = []
+            for root in roots:
+                ids = [root]
+                if include_children:
+                    ids.extend(go.id for go in RszGameObjectClipboard._collect_child_gameobjects(viewer, root))
+                for key in ids:
+                    record = RszGameObjectClipboard._serialize_gameobject_data(viewer, key)
+                    if not record or str(key) in records:
+                        return False
+                    record["direct_children"] = []
+                    records[str(key)] = record
+                    all_instances.append(record["instance_id"])
+                    all_instances.extend(record["components"])
+
+            for record in records.values():
+                parent = records.get(str(record["parent_id"]))
+                if parent:
+                    parent["direct_children"].append(record["id"])
+
             instance = RszGameObjectClipboard.get_instance()
-            
-            all_instances = [source_instance_id] + component_instances
-            for child in child_gameobjects:
-                child_instance_id = RszGameObjectClipboard._get_instance_id(viewer, child.id)
-                if child_instance_id > 0:
-                    all_instances.append(child_instance_id)
-                child_components = RszGameObjectClipboard._get_components_for_gameobject(viewer, child)
-                all_instances.extend(child_components)
-            
             hierarchy = instance.serialize_hierarchy(viewer, all_instances, None, embedded_context)
-            
-            hierarchy["gameobjects"] = {}
-            hierarchy["root_id"] = gameobject_id
-            
-            go_data = RszGameObjectClipboard._serialize_gameobject_data(viewer, gameobject_id)
-            if go_data:
-                direct_children = [child.id for child in child_gameobjects if child.parent_id == gameobject_id]
-                go_data["direct_children"] = direct_children
-                hierarchy["gameobjects"][str(gameobject_id)] = go_data
-            
-            for child in child_gameobjects:
-                child_data = RszGameObjectClipboard._serialize_gameobject_data(viewer, child.id)
-                if child_data:
-                    direct_children = [go.id for go in child_gameobjects if go.parent_id == child.id]
-                    child_data["direct_children"] = direct_children
-                    hierarchy["gameobjects"][str(child.id)] = child_data
-            
-            gameobject_data = {
-                "name": source_name,
-                "object_id": gameobject_id,
-                "instance_id": source_instance_id,
-                "guid": source_go.guid.hex() if hasattr(source_go, 'guid') and source_go.guid else None,
-                "prefab_path": prefab_path,
-                "component_count": source_go.component_count,
-                "components": component_instances,
-                "children": [child.id for child in child_gameobjects],
-                "hierarchy": hierarchy
-            }
-            
-            if hasattr(source_go, 'ukn'):
-                gameobject_data["ukn"] = source_go.ukn
-            
-            instance.save_clipboard_data(viewer, gameobject_data)
-                
-            print(f"Copied GameObject '{source_name}' (ID: {gameobject_id}) to clipboard with {len(component_instances)} components and {len(child_gameobjects)} children")
-            return True
-            
+            hierarchy["gameobjects"] = records
+            hierarchy["root_id"] = roots[0]
+            if len(roots) > 1:
+                hierarchy["root_ids"] = roots
+            first = records[str(roots[0])]
+            data = {key: first.get(key) for key in
+                    ("name", "instance_id", "guid", "prefab_path", "component_count", "components")}
+            if "ukn" in first:
+                data["ukn"] = first["ukn"]
+            data["object_id"] = roots[0]
+            data["children"] = [record["id"] for record in records.values() if record["id"] not in roots]
+            data["hierarchy"] = hierarchy
+            return instance.save_clipboard_data(viewer, data)
         except Exception as e:
             print(f"Error copying GameObject to clipboard: {str(e)}")
             traceback.print_exc()
@@ -259,31 +216,22 @@ class RszGameObjectClipboard(RszClipboardBase):
     
     @staticmethod
     def _collect_child_gameobjects(viewer, parent_id):
-        children = []
-        
-        direct_children = []
-        direct_children_ids = set()
-        
-        go_with_indices = []
+        by_parent = {}
         for go in viewer.scn.gameobjects:
-            if go.parent_id == parent_id and go.id < len(viewer.scn.object_table):
-                go_with_indices.append((go.id, go))
-        
-        go_with_indices.sort(key=lambda x: x[0])
-        
-        for _, go in go_with_indices:
-            direct_children.append(go)
+            if 0 <= go.id < len(viewer.scn.object_table):
+                by_parent.setdefault(go.parent_id, []).append(go)
+        children = []
+        seen = {parent_id}
+        stack = list(reversed(by_parent.get(parent_id, ())))
+        while stack:
+            go = stack.pop()
+            if go.id in seen:
+                raise ValueError("Cyclic GameObject hierarchy")
+            seen.add(go.id)
             children.append(go)
-            direct_children_ids.add(go.id)
-    
-        for child in direct_children:
-            nested_children = RszGameObjectClipboard._collect_child_gameobjects(viewer, child.id)
-            for nested in nested_children:
-                if nested not in children:
-                    children.append(nested)
-        
+            stack.extend(reversed(by_parent.get(go.id, ())))
         return children
-    
+
     @staticmethod
     def _paste_hierarchy_from_clipboard(viewer, parent_id=-1, new_name=None, 
                                                         cached_clipboard_data=None, 
@@ -387,10 +335,10 @@ class RszGameObjectClipboard(RszClipboardBase):
         apply_name_to_instance(viewer.scn, new_root_instance_id, root_name)
         
         pasted_children = []
-        go_ids = sorted([int(id_str) for id_str in gameobjects_data.keys()])
+        go_ids = [int(key) for key in gameobjects_data]
         
+        root_ids = set(hierarchy_data.get("root_ids", [root_id]))
         go_id_mapping = {}
-        
         for go_id in go_ids:
             if go_id == root_id:
                 go_id_mapping[go_id] = new_root_object_id
@@ -406,7 +354,9 @@ class RszGameObjectClipboard(RszClipboardBase):
             
             original_parent_id = go_data.get("parent_id", -1)
             
-            if original_parent_id in go_id_mapping:
+            if go_id in root_ids:
+                new_parent_id = parent_id
+            elif original_parent_id in go_id_mapping:
                 new_parent_id = go_id_mapping[original_parent_id]
             else:
                 new_parent_id = new_root_object_id
@@ -487,16 +437,19 @@ class RszGameObjectClipboard(RszClipboardBase):
                 for child in parent_obj["children"]:
                     add_children_recursive(child)
         
-        for child in root_result["children"]:
-            add_children_recursive(child)
-        
-        id_adjustment_map = RszGameObjectClipboard._cleanup_duplicate_userdata_after_paste(viewer, set(instance_mapping.values()))
-        if id_adjustment_map:
-            RszGameObjectClipboard._update_result_with_id_adjustments(root_result, id_adjustment_map)
-            
+        roots = [root_result, *children_by_parent.get(parent_id, [])]
+        adjustments = RszGameObjectClipboard._cleanup_duplicate_userdata_after_paste(
+            viewer, set(instance_mapping.values())
+        )
+        for root in roots:
+            root["success"] = True
+            root["parent_id"] = parent_id
+            add_children_recursive(root)
+            if adjustments:
+                RszGameObjectClipboard._update_result_with_id_adjustments(root, adjustments)
         viewer.mark_modified()
-        return root_result
-            
+        return roots if len(roots) > 1 else root_result
+
     @staticmethod
     def _serialize_folder_hierarchy_without_root(viewer, folder_id, child_gameobjects):
         """
@@ -781,7 +734,7 @@ class RszGameObjectClipboard(RszClipboardBase):
         
         go_id_mapping[root_id] = parent_folder_id
         
-        go_ids = sorted([int(id_str) for id_str in gameobjects_data.keys()])
+        go_ids = [int(key) for key in gameobjects_data]
         
         for go_id in go_ids:
             if go_id == root_id:

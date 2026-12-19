@@ -120,7 +120,7 @@ class Capsule(BaseShape):
 class OBB(BaseShape):
     """Oriented Bounding Box"""
     def __init__(self):
-        self.matrix = [[0.0] * 4 for _ in range(4)]
+        self.matrix = [[float(i == j) for j in range(4)] for i in range(4)]
         self.extent = [0.0, 0.0, 0.0]
         self.padding = 0.0
         
